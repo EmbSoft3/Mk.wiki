@@ -16,6 +16,7 @@ This wiki covers everything you need to understand, build, and extend it.
 | Work with files and storage | [File System](File-System) |
 | Use USB devices | [USB Stack](USB-Stack) |
 | Build a graphical application | [Graphical Engine](Graphical-Engine) |
+| Handle keyboard, mouse and input events | [Event System](Event-System) |
 | Use or extend the shell | [Shell & Commands](Shell-and-Commands) |
 | Report a bug or contribute | [Contributing](Contributing) |
 
@@ -35,6 +36,7 @@ This wiki covers everything you need to understand, build, and extend it.
 - [File System](File-System) — FAT16/32, multi-partition, concurrent access, full API reference
 - [USB Stack](USB-Stack) — Host stack, supported device classes (HUB, HID, MSC), adding new classes
 - [Graphical Engine](Graphical-Engine) — Containers, fields, layers, console, fonts, Unicode, BMP images
+- [Event System](Event-System) — Listeners, containers, keyboard, mouse, joystick and HID events
 
 ### Tools & shell
 - [Shell & Commands](Shell-and-Commands) — Built-in commands, writing external commands
@@ -61,4 +63,3 @@ This wiki covers everything you need to understand, build, and extend it.
 - 📦 [Source repository](https://github.com/EmbSoft3/Mk)
 - 🐚 [Shell application example](https://github.com/EmbSoft3/Shell)
 - 🔧 [sym2srec tool](https://github.com/EmbSoft3/Sym2srec)
-
