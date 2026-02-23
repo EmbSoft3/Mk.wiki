@@ -248,16 +248,34 @@ directly in the firmware image. They are started automatically at boot and are a
 
 | Task | Type | Privilege | Priority | Role |
 |------|------|-----------|----------|------|
-| Supervisor | **Native** | Privileged | High | Fault handling, application lifecycle (install/launch/terminate) |
-| Dispatcher | System | Privileged | High | HID event collection and routing to the graphical engine |
-| Display — Privileged Painter | System | Privileged | 5 | Renders privileged graphical containers (kernel UI layer) |
-| Display — Unprivileged Painter | System | Unprivileged | 4 | Renders application containers |
-| Display — Privileged Listener | System | Privileged | 7 | Dispatches input events to privileged containers |
-| Display — Unprivileged Listener | System | Unprivileged | 6 | Dispatches input events to application containers |
-| USB Host | System | Privileged | Medium | USB enumeration, HUB, HID, MSC class drivers |
-| File System | System | Privileged | Medium | FAT16/32 read/write, concurrent access arbitration |
-| Home | **Native** | Privileged | Low | Home screen UI, application list |
-| Shell | **Native** | Privileged | Low | CLI — built-in and external commands |
+| **Supervisor** | System | Privileged | Highest (9) | Fault handling, application lifecycle |
+| **Display** | System | Privileged | High | Graphics pipeline|
+| -- Handler | System | Privileged | 8 | Graphical request management |
+| -- Privileged Listener | System | Privileged | 7 | Dispatches input events to privileged containers |
+| -- Unprivileged Listener | System | Unprivileged | 6 | Dispatches input events to unprivileged containers |
+| -- Privileged Painter | System | Privileged | 5 | Renders privileged graphical containers |
+| -- Unprivileged Painter | System | Unprivileged | 4 | Renders unprivileged graphical containers |
+| **Dispatcher** | System | Privileged | 2 | HID event collection and routing to the graphical engine |
+| **File System** | System | Privileged | 2 | File system request management |
+| -- Default FileSytem Task [4] | System | Privileged | 2 | FAT16/32 read/write, non-concurrent access arbitration |
+| -- Shared FileSystem Task | System | Privileged | 2 | FAT16/32 read/write, concurrent access arbitration |
+| **USB** | System | Privileged | 2 | USB host controller |
+| -- OTGHS (host) | System | Privileged | 2 | USB enumeration, HUB |
+| -- OTGFS (host) | System | Privileged | 2 | Not implemented |
+| -- HID | System | Privileged | 2 | HID class drivers |
+| -- MSC | System | Privileged | 2 | MSC class drivers |
+| **Termio** | System | Privileged | 2 | Terminal I/O (peripheral I/O tasks) |
+| -- I2C | System | Privileged | 2 | I2C bus controller (event + error) |
+| -- GPIO | System | Privileged | 2 | GPIO controller |
+| **Application** | System | Privileged | Lowest | Home screen UI, shell |
+| -- Home | System | Privileged | 1 | Home screen UI, application list |
+| -- Shell | System | Privileged | 1 | CLI — built-in and external commands |
+
+**External applications**:
+
+| Task | Type | Privilege | Priority | Role |
+|------|------|-----------|----------|------|
+| External app | Application | Privileged or Unprivileged | 1 (default) | Dynamically loaded ELF applications |
 
 The Display subsystem is deliberately split into two painter/listener pairs — one privileged, one
 unprivileged — so that native UI elements (e.g., the status bar drawn by the Supervisor) are
