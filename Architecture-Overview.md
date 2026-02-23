@@ -193,16 +193,41 @@ T_mkCode l_result = mk_mutex_take(l_mutex, K_MK_TASK_WAIT_FOREVER);
 
 ### MPU region configuration
 
-| Region | Address range | Privilege | Unprivilege | Purpose |
-|--------|--------------|-----------|-------------|---------|
-| FLASH | `0x00200000–0x002BFFFF` | RX | RX | Kernel code + tables |
-| FLASH SYMBOLS | `0x002C0000–0x002DFFFF` | RX | RX | Symbol table |
-| ITCM RAM | `0x00000000–0x00003FFF` | RWX | — | Fast execution RAM |
-| SRAM1 unprivileged | `0x20010000–0x2004BFFF` | RW | RW | Application memory |
-| SRAM2 privileged | `0x2004C000–0x20053FFF` | RW | — | Kernel-only data |
-| QSPI FLASH | `0x90000000–0x90FFFFFF` | RX | RX | Resources |
+The Cortex-M7 MPU provides 8 configurable regions, numbered 0–7. All 8 are used by Mk.
+Regions are evaluated in descending order of index: a higher-numbered region takes precedence
+over a lower-numbered one when their address ranges overlap. Region 0 acts as a global default
+that covers the entire 4 GB address space; every other region overrides it for its specific range.
 
-Any access violation triggers a **MemFault**. The Supervisor handles it by terminating the faulting application — the kernel and other applications are unaffected.
+| # | Name | Base address | Size | Memory type | Fetch | Privilege | Unprivilege | Purpose |
+|---|------|-------------|------|-------------|----|-----------|-------------|---------|
+| 0 | Global default | `0x00000000` | 4 GB | Device, not-shareable | False | RW | RO | Catch-all — ordered, buffered, no execution |
+| 1 | FLASH ITCM | `0x00200000` | 1 MB | Normal, non-cacheable | True | RW | RO | Kernel code, tables and symbol table |
+| 2 | DTCM RAM | `0x20000000` | 64 KB | Normal, non-cacheable | False | RW | RO | Data TCM — zero-latency kernel data |
+| 3 | SRAM1 — unprivileged | `0x20010000` | 64 KB | Normal, WB/WA | False | RW | RW | Application memory (L1 D-Cache enabled) |
+| 4 | SRAM1 — DMA/stack | `0x20018000` | 32 KB | Normal, non-cacheable | False | RW | RW | DMA buffers, BSS, .data, process stack |
+| 5 | Main stack (MSP) | `0x2001FC00` | 4 KB | Normal, WB/WA | False | RW | — | Handler mode stack — kernel/ISR only |
+| 6 | FMC Bank 1 | `0x60000000` | 256 MB | Normal, WB/WA | True | RW | RW | External NOR/PSRAM |
+| 7 | FMC Bank 5 — SDRAM | `0xC0000000` | 256 MB | Device, not-shareable | True | RW | RW | SDRAM — frame buffers, ELF application pages |
+
+> **Note — QSPI FLASH and SRAM2.** Neither has a dedicated MPU region. Both fall under the
+> global default (region 0): Device type, privileged RW / unprivileged RO, FETCH=False.
+> QSPI resources (fonts, bitmaps) are therefore readable by all tasks but not executable.
+> SRAM2 privileged data is readable in unprivileged mode but unwritable, which is acceptable
+> since write attempts from an application will trigger a MemFault.
+
+> **Note — FLASH ITCM region.** The single 1 MB MPU region covers both the firmware code
+> (`0x00200000–0x002BFFFF`, 896 KB) and the kernel API symbol table
+> (`0x002C0000–0x002DFFFF`, 128 KB). The two are configured identically so splitting them
+> into two regions would bring no benefit.
+
+> **Note — SDRAM as Device type.** Configuring SDRAM as Device rather than Normal disables
+> D-Cache for that region. This avoids any cache coherency issue with the LCD DMA (ChromART)
+> that writes directly into the frame buffers located in SDRAM, at the cost of raw CPU access
+> performance.
+
+Any access violation (wrong privilege level, write to a read-only region, instruction fetch from
+an XN region) triggers a **MemFault**. The Supervisor handles it by terminating the faulting
+application — the kernel and all other applications remain unaffected.
 
 ---
 
