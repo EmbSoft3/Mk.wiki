@@ -273,13 +273,16 @@ directly in the firmware image. They are started automatically at boot and are a
 
 | Task | Type | Privilege | Priority | Role |
 |------|------|-----------|----------|------|
-| **Supervisor** | System | Privileged | Highest (9) | Fault handling, application lifecycle |
-| **Display** | System | Privileged | - | Graphics pipeline|
-| -- Handler | System | Privileged | 8 | Graphical request management |
-| -- Privileged Listener | System | Privileged | 7 | Dispatches input events to privileged containers |
-| -- Unprivileged Listener | System | Unprivileged | 6 | Dispatches input events to unprivileged containers |
-| -- Privileged Painter | System | Privileged | 5 | Renders privileged graphical containers |
-| -- Unprivileged Painter | System | Unprivileged | 4 | Renders unprivileged graphical containers |
+| **Supervisor** | Native | Privileged, Floating | Highest (9) | Fault handling, application lifecycle |
+| **Display** | System | Privileged, Floating | - | Graphics pipeline|
+| -- Handler | System | Privileged, Floating | 8 | Graphical request management |
+| -- Privileged Listener | System | Privileged, Floating | 7 | Dispatches input events to privileged containers |
+| -- Unprivileged Listener | System | Unprivileged, Floating | 6 | Dispatches input events to unprivileged containers |
+| -- Privileged Painter | System | Privileged, Floating | 5 | Renders privileged graphical containers |
+| -- Unprivileged Painter | System | Unprivileged, Floating | 4 | Renders unprivileged graphical containers |
+| **Callback** | System | - | 6 | Asynchronous callback execution |
+| -- Privileged | System | Privileged, Floating | 6 | Executes callback functions posted by privileged tasks |
+| -- Unprivileged | System | Unprivileged, Floating | 6 | Executes callback functions posted by unprivileged tasks |
 | **Dispatcher** | System | Privileged | 3 | HID event collection and routing to the graphical engine |
 | **File System** | System | Privileged | 2 | File system request management |
 | -- Default FileSytem Task [4] | System | Privileged | 2 | FAT16/32 read/write, non-concurrent access arbitration |
@@ -292,10 +295,11 @@ directly in the firmware image. They are started automatically at boot and are a
 | **Termio** | System | Privileged | 2 | Terminal I/O (peripheral I/O tasks) |
 | -- I2C | System | Privileged | 2 | I2C bus controller (event + error) |
 | -- GPIO | System | Privileged | 2 | GPIO controller |
-| **Application** | System | Privileged | 1 | Home screen UI, shell |
-| -- Home | System | Privileged | 1 | Home screen UI, application list |
-| -- Shell | System | Privileged | 1 | CLI — built-in and external commands |
-| **Idle** | System | Privileged | Lowest | Do nothing |
+| -- MMC | System | Privileged | 2 | Driver SD/MMC |
+| **Shell** | Native | Privileged | 2 | CLI — built-in and external commands |
+| **Application** | System | Privileged, Floating | 1 | Home screen UI, shell |
+| -- Home | Native | Privileged, Floating | 1 | Home screen UI, application list |
+| **Idle** | System | Privileged | Lowest (0) | Idle Task |
 
 **External applications**:
 
