@@ -274,7 +274,7 @@ directly in the firmware image. They are started automatically at boot and are a
 | Task | Type | Privilege | Priority | Role |
 |------|------|-----------|----------|------|
 | **Supervisor** | Native | Privileged, Floating | Highest (9) | Fault handling, application lifecycle |
-| **Display** | System | Privileged, Floating | - | Graphics pipeline|
+| **Display** | System | - | - | Graphics pipeline|
 | -- Handler | System | Privileged, Floating | 8 | Graphical request management |
 | -- Privileged Listener | System | Privileged, Floating | 7 | Dispatches input events to privileged containers |
 | -- Unprivileged Listener | System | Unprivileged, Floating | 6 | Dispatches input events to unprivileged containers |
