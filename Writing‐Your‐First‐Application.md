@@ -52,14 +52,14 @@ K_MK_SECTION_DESCRIPTOR T_mkApplicationDynamicHeader g_mkApplicationDynamicHeade
 
     /* Descriptor */
     {
-        K_MK_APPLICATION_TYPE_DYNAMIC,      /* Dynamic graphical application */
-        K_MK_TYPE_FLOATING_PRIVILEGED,      /* Privileged task with floating-point support */
-        K_MK_TRUE,                          /* Allocate a graphical memory page */
-        K_MK_FALSE,                         /* No standard memory page */
+        K_MK_APPLICATION_TYPE_DYNAMIC,      /* Application type — see below */
+        K_MK_TYPE_FLOATING_PRIVILEGED,      /* Task type — see below */
+        K_MK_TRUE,                          /* Allocate a graphical memory page — see below */
+        K_MK_FALSE,                         /* Allocate a standard memory page — see below */
         g_mkStack,                          /* Stack address */
         1024,                               /* Stack size (32-bit words) */
         myApplication_main,                 /* Entry point */
-        K_MK_NULL                           /* Argument (static applications only) */
+        K_MK_NULL                           /* Static argument — see below */
     },
 
     /* Metadata */
@@ -79,17 +79,131 @@ K_MK_SECTION_DESCRIPTOR T_mkApplicationDynamicHeader g_mkApplicationDynamicHeade
 };
 ```
 
-**Task types** — set in the descriptor's second field:
+---
 
-| Constant | Privilege | Floating-point |
-|----------|-----------|----------------|
-| `K_MK_TYPE_FLOATING_PRIVILEGED` | Privileged (Handler mode) | Yes |
-| `K_MK_TYPE_FLOATING_UNPRIVILEGED` | Unprivileged (Thread mode) | Yes |
-| `K_MK_TYPE_DEFAULT_PRIVILEGED` | Privileged | No |
-| `K_MK_TYPE_DEFAULT_UNPRIVILEGED` | Unprivileged | No |
+#### Application type
 
-> Unprivileged tasks cannot access protected memory regions. Any violation triggers a MemFault
-> and terminates the offending application cleanly.
+The first field of the descriptor selects how Mk installs and manages the application.
+
+| Constant | Value | Description |
+| --- | --- | --- |
+| `K_MK_APPLICATION_TYPE_STATIC` | 0 | Built directly into the firmware image. The application object is allocated statically at compile time and registered at boot via `mk_application_install()`. Used by native system applications (Supervisor, Home). |
+| `K_MK_APPLICATION_TYPE_DYNAMIC` | 1 | Loaded at runtime from a `.elf` file on storage. The loader deploys the binary into a dedicated 64 KB page allocated from SDRAM, resolves symbols against the kernel API table, and registers the application. This is the type to use for all external applications. |
+| `K_MK_APPLICATION_TYPE_DAEMON` | 2 | Same loading mechanism as `DYNAMIC`, but the application runs in the background. It does not become the foreground application when launched and does not appear in the application switcher. Use this for background services. |
+
+---
+
+#### Task type
+
+The second field controls the privilege level and floating-point context of the application's
+main task.
+
+| Constant | Privilege | Floating-point context |
+| --- | --- | --- |
+| `K_MK_TYPE_FLOATING_PRIVILEGED` | Privileged (full memory access) | Saved/restored at every context switch (S0–S31, FPSCR) |
+| `K_MK_TYPE_FLOATING` | Unprivileged | Saved/restored at every context switch |
+| `K_MK_TYPE_PRIVILEGED` | Privileged | Not saved — FPU must not be used |
+| `K_MK_TYPE_DEFAULT` | Unprivileged | Not saved — FPU must not be used |
+
+Choose `K_MK_TYPE_FLOATING_PRIVILEGED` if your application uses floating-point arithmetic and
+needs full memory access (e.g. accessing kernel structures via the API). Choose
+`K_MK_TYPE_FLOATING` for sandboxed applications that only need unprivileged access.
+
+> Unprivileged tasks cannot access privileged memory regions. Any violation triggers a
+> MemFault and terminates the offending application cleanly — the kernel and all other
+> applications are unaffected.
+
+---
+
+#### Graphical memory page (`gfxPage`)
+
+When set to `K_MK_TRUE`, Mk allocates a **graphical memory page** from external SDRAM at
+launch time. The page base address is stored in `p_application->page.gfxAddr` and passed to
+your entry point via the `T_mkApplication*` handle.
+
+| Property | Value |
+| --- | --- |
+| Location | External SDRAM (`0xC0000000` region) |
+| Size | **1 228 800 bytes** (640 × 480 × 4 — four full-screen ARGB8888 buffers) |
+| Alignment | Page-aligned |
+| Lifetime | Allocated on launch, freed automatically on close or terminate |
+
+This page is the primary workspace for graphical applications. You partition it manually in
+your `init` function to carve out rendering caches, widget text buffers, and any other
+large data that must live in SDRAM:
+
+```c
+/* Example partitioning inside the graphical page */
+p_app->memory.windowCache = (uint8_t*) p_application->page.gfxAddr;
+p_app->memory.windowAddr  = (uint8_t*) p_app->memory.windowCache + K_CACHE_SIZE;
+p_app->memory.promptAddr  = (uint8_t*) p_app->memory.windowAddr  + K_WINDOW_BUF_SIZE;
+```
+
+Set `gfxPage` to `K_MK_FALSE` for background services or applications that perform no
+rendering.
+
+---
+
+#### Standard memory page (`memPage`)
+
+When set to `K_MK_TRUE`, Mk allocates a **standard memory page** from the external SRAM
+bank (`0x68000000` region) at launch time. The page base address is stored in
+`p_application->page.memAddr`.
+
+| Property | Value |
+| --- | --- |
+| Location | External SRAM (`0x68000000` region) |
+| Size | **65 536 bytes** (64 KB) |
+| Alignment | Page-aligned |
+| Lifetime | Allocated on launch, freed automatically on close or terminate |
+
+> **Note:** for `K_MK_APPLICATION_TYPE_DYNAMIC` applications, the loader deploys the `.elf`
+> binary into a dedicated 64 KB page allocated from **SDRAM** (`deploymentAddr`). The `memPage`
+> is a **separate** allocation from external SRAM and is available for general-purpose use by
+> the application.
+
+Set `memPage` to `K_MK_FALSE` unless your application explicitly needs a dedicated SRAM
+scratch area separate from its code page.
+
+---
+
+#### Static argument (`arg`)
+
+The last field of the descriptor behaves differently depending on the application type.
+
+**Static applications** (`K_MK_APPLICATION_TYPE_STATIC`): the value of `arg` is passed
+directly as the parameter to the entry point function. This allows a static application to
+receive a pointer to its own pre-allocated state structure:
+
+```c
+/* Static application — arg is forwarded verbatim to the entry point */
+T_mkApplicationDescriptor l_desc = {
+    K_MK_APPLICATION_TYPE_STATIC,
+    K_MK_TYPE_FLOATING_PRIVILEGED,
+    K_MK_TRUE, K_MK_FALSE,
+    g_myStack, STACK_SIZE,
+    myApp_main,
+    (T_mkAddr) &g_myAppState   /* <- received as p_param in myApp_main() */
+};
+```
+
+**Dynamic applications** (`K_MK_APPLICATION_TYPE_DYNAMIC` / `DAEMON`): the loader
+**overwrites** `arg` with the `T_mkApplication*` handle before launching the task. The
+value you set in the descriptor is therefore ignored. The entry point always receives the
+application handle:
+
+```c
+/* Dynamic application — p_param is always T_mkApplication* */
+void myApplication_main(T_mkAddr p_param)
+{
+    T_mkApplication* l_application = (T_mkApplication*) p_param;
+    /* ... */
+}
+```
+
+If the application was launched with command-line arguments (via `install` / `launch` from
+the Shell, or via `mk_application_installDynamic()`), those arguments are accessible through
+`mk_application_getArgv()` using the `args` table embedded in the application header.
 
 ---
 
