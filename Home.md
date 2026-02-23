@@ -10,7 +10,7 @@ This wiki covers everything you need to understand, build, and extend it.
 | I want to… | Go to |
 |------------|-------|
 | Understand how Mk is structured | [Architecture Overview](Architecture-Overview) |
-| Write my first application | [Writing Your First Application](Writing-Your-First-Application) |
+| Write my first application | [Writing Your First Application](Writing%E2%80%90Your%E2%80%90First%E2%80%90Application) |
 | Learn the kernel API (tasks, mutex, events…) | [Kernel API](Kernel-API) |
 | Load and run external programs | [ELF Loader](ELF-Loader) |
 | Work with files and storage | [File System](File-System) |
