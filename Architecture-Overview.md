@@ -104,9 +104,11 @@ specific characteristics (latency, bandwidth, DMA accessibility).
 | `K_FLASH_AXIM` | `0x08000000` | 1 MB | Mirror of FLASH via AXI bus (not used directly) |
 | `K_ITCM_RAM` | `0x00000000` | 16 KB | Instruction TCM — zero-latency execution |
 | `K_DTCM_RAM` | `0x20000000` | 64 KB | Data TCM — zero-latency read/write |
-| `K_SRAM1` | `0x20010000` | 240 KB | Privileged/Unprivileged memory, BSS, stack, DMA buffers |
-| `K_SRAM2` | `0x2004C000` | 16 KB | Privileged memory — kernel only |
+| `K_SRAM1` — unprivileged | `0x20010000` | ~68 KB | Unprivileged data, unprivileged DMA, process stacks |
+| `K_SRAM1` — privileged | `0x20021000` | ~172 KB | Privileged DMA buffers (USB, I2C, MMC…) |
+| `K_SRAM2` | `0x2004C000` | 16 KB | Privileged memory — kernel structures only |
 | `K_QSPI_FLASH` | `0x90000000` | 16 MB | Font bitmaps, graphical resources |
+| `K_MK_BANK5` (SDRAM) | `0xC0000000` | 8 MB | Frame buffers (graphical engine) + application memory pages |
 
 ### Key linker symbols
 
@@ -115,12 +117,13 @@ configure the MPU regions and to initialize memory:
 
 | Symbol | Value | Purpose |
 |--------|-------|---------|
-| `K_MK_UNPRIVILEGED_DATA_BASE_ADDR` | `0x20010000` | Start of unprivileged SRAM |
-| `K_MK_UNPRIVILEGED_DMA_DATA_BASE_ADDR` | `0x20018000` | Start of unprivileged DMA area |
-| `K_MK_PRIVILEGED_DATA_BASE_ADDR` | `0x2004C000` | Start of privileged SRAM2 |
-| `K_MK_PRIVILEGED_DMA_DATA_BASE_ADDR` | `0x20021000` | Start of privileged DMA area |
-| `K_MK_INTERNAL_SYMBOLS_BASE_ADDR` | `0x002C0000` | Symbol table base |
+| `K_MK_UNPRIVILEGED_DATA_BASE_ADDR` | `0x20010000` | Start of unprivileged SRAM1 segment |
+| `K_MK_UNPRIVILEGED_DMA_DATA_BASE_ADDR` | `0x20018000` | Start of unprivileged DMA area (SRAM1) |
 | `K_STACK_BASE_ADDR` | `0x2001FC00` | Process stack (PSP) base |
+| `K_MK_PRIVILEGED_DMA_DATA_BASE_ADDR` | `0x20021000` | Start of privileged DMA area (SRAM1) |
+| `K_MK_PRIVILEGED_DATA_BASE_ADDR` | `0x2004C000` | Start of privileged SRAM2 |
+| `K_MK_INTERNAL_SYMBOLS_BASE_ADDR` | `0x002C0000` | Symbol table base |
+| `K_MK_BANK5_START_ADDR` | `0xC0000000` | Start of SDRAM (FMC Bank 5) |
 
 ### Section placement macros
 
@@ -237,7 +240,7 @@ Reset
 ## System tasks
 
 Mk creates a fixed set of internal tasks at startup. External applications are loaded on demand
-and run as additional tasks — privileged or unprivileged depending on the
+by the Supervisor and run as additional tasks — privileged or unprivileged depending on the
 privilege level of the task declared in their application descriptor.
 
 **Native applications** (Supervisor, Home, Shell) are built alongside the kernel and embedded
@@ -257,7 +260,7 @@ directly in the firmware image. They are started automatically at boot and are a
 | Shell | **Native** | Privileged | Low | CLI — built-in and external commands |
 
 The Display subsystem is deliberately split into two painter/listener pairs — one privileged, one
-unprivileged — so that native UI elements are
+unprivileged — so that native UI elements (e.g., the status bar drawn by the Supervisor) are
 always rendered regardless of what external applications do.
 
 ---
