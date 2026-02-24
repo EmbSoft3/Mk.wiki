@@ -48,12 +48,7 @@ the graphical engine, then **optionally terminates itself**. Once `mk_task_termi
 is called, the application lives entirely inside the painter and listener callbacks
 invoked by the Display engine at each frame.
 
-Terminating the entry-point task is **not mandatory**. You can keep it alive and use it
-for background work (game loop logic, networking, polling…) while the Display engine
-drives the graphical side concurrently through painters and listeners. Both approaches
-can coexist. If the entry-point task is still running when the application is closed by
-the user or the system, **the kernel destroys it automatically** — you do not need to
-terminate it explicitly before closing.
+Terminating the entry-point task is not mandatory. You can keep it alive and use it for background work (game loop logic, networking, polling…) while the Display engine drives the graphical side concurrently through painters and listeners. Both approaches can coexist. If the entry-point task is still running when the application is closed by the user or the system, the kernel destroys it automatically — you do not need to terminate it explicitly before closing. 
 
 ```
 Loader calls mk_pong_main()
@@ -477,7 +472,11 @@ are controlled independently through their respective `setVisibility()` and
 `setActivity()` setters. The container becomes known to the Display engine only after
 it is registered with the factory via `mk_factory_addContainer()`. That registration
 step is what makes the engine start calling the painters and dispatching events to the
-listeners of all fields in the container.
+listeners of all fields in the container.  
+
+All containers that the application has 
+registered with the factory are automatically removed from the factory by the system 
+when the application is closed — you do not need to call mk_factory_removeContainer() explicitly.
 
 The container's listener (`mk_pong_listenApplication`) handles application-level
 events such as suspend and resume.
@@ -729,8 +728,15 @@ T_mkCode mk_pong_paintPlayground(
 | `mk_graphics_drawRoundRect(layer, mode, v1, v2, radius, color)` | Draw a rounded rectangle |
 | `mk_graphics_drawString(layer, v1, v2, str, style, NULL)` | Draw a UTF-8 string |
 
-Always check `p_field->refresh != K_MK_FIELD_REFRESH_DISABLED` before drawing —
-the engine may skip redraws when the widget has not changed.
+Always check p_field->refresh != K_MK_FIELD_REFRESH_DISABLED before drawing. The refresh field is a throttling mechanism: once all graphical buffers have been rendered, the Display engine sets it to K_MK_FIELD_REFRESH_DISABLED to prevent unnecessary redraws on subsequent frames. When the widget content changes (score update, ball position, visibility toggle…), request an explicit repaint by calling the widget's setter:
+
+```c
+mk_screen_setRefresh(&p_pong->background.playground, K_MK_FIELD_REFRESH_ENABLED);
+/* or for a text field: */
+mk_textField_setRefresh(&p_pong->background.scoreJ1, K_MK_FIELD_REFRESH_ENABLED);
+```
+
+The engine will then call the painter again on the next frame and reset the flag automatically once the redraw is complete.
 
 ---
 
