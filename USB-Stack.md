@@ -498,21 +498,57 @@ The MSC layer does not expose a direct user-facing API for disk I/O; transfers a
 
 ## 8. Static memory model
 
-All USB objects are allocated from statically declared pools, with no use of `malloc`. The following table summarizes the object counts and approximate memory footprint:
+All USB objects are allocated from statically declared pools, with no use of `malloc`. Every pool global is placed in the `K_MK_PRIVILEGED_DMA_MEMORY` section, which maps to an SRAM region accessible by the USB OTG core's DMA engine. This is mandatory: the peripheral writes received data directly into the pool buffers, so they must be reachable from the DMA bus master.
 
-| Pool | Object type | Max instances | Approx. size |
+The ten pool objects are described below, grouped by layer.
+
+### HCD layer — `T_mkHCDPool` (`g_mkHCDPool`)
+
+`T_mkHCDPool` is a compound pool that manages the four enumeration descriptor types through a single backing buffer of `K_MK_HCD_POOL_SIZE` words.
+
+| Sub-pool | Object type | Max instances | Capacity constant |
 |---|---|---|---|
-| `g_mkHCDPool.devicePool` | `T_mkHCDDevice` | 32 | ~32 × 120 bytes |
-| `g_mkHCDPool.interfacePool` | `T_mkHCDInterfaceDescriptor` | 64 | ~64 × 24 bytes |
-| `g_mkHCDPool.endpointPool` | `T_mkHCDEndpointDescriptor` | 192 | ~192 × 16 bytes |
-| HID pool | `T_mkHIDDevice` + items + reports | 16 devices | item pool: 512 items |
-| Mouse pool | `T_mkMouse` | 10 | — |
-| Keyboard pool | `T_mkKeyboard` | 10 | — |
-| Joystick pool | `T_mkJoystick` | 4 | — |
-| MSC pool | `T_mkMSCDevice` | 16 | — |
+| `g_mkHCDPool.devicePool` | `T_mkHCDDevice` | 32 | `K_MK_HCD_MAX_DEVICE_NUMBER` |
+| `g_mkHCDPool.interfacePool` | `T_mkHCDInterfaceDescriptor` | 64 | `K_MK_HCD_MAX_INTERFACE_NUMBER` (= 2 × devices) |
+| `g_mkHCDPool.endpointPool` | `T_mkHCDEndpointDescriptor` | 192 | `K_MK_HCD_MAX_ENDPOINT_NUMBER` (= 3 × interfaces) |
+| `g_mkHCDPool.hubPool` | `T_mkHCDHubDescriptor` | 8 | `K_MK_HCD_MAX_HUB_NUMBER` |
 
-All HCD pools reside in `K_MK_PRIVILEGED_DMA_MEMORY`. This is a requirement from the USB OTG core's DMA engine: the peripheral writes received data directly into the pool buffers, so they must be accessible from the DMA bus master.
+### HID layer — `T_mkHIDPool` (`g_mkHIDPool`)
 
-The HID report item pool (`K_MK_HID_POOL_MAX_ITEM_NUMBER = 512`) is the most significant cost. Each item encodes one field from the report descriptor — logical range, physical range, bit offset, bit size, usage — and complex devices (multi-axis joysticks, gaming mice with 20+ buttons) can consume hundreds of items. The 512-item limit is an architectural ceiling; a device whose descriptor produces more than 512 items will be rejected during parsing.
+`T_mkHIDPool` is a compound pool backed by a single `K_MK_HID_POOL_SIZE`-word buffer, carved into four sub-pools at initialisation.
 
+| Sub-pool | Object type | Max instances | Capacity constant |
+|---|---|---|---|
+| `g_mkHIDPool.devicePool` | `T_mkHIDDevice` | 16 | `K_MK_HID_MAX_DEVICE_NUMBER` (= devices >> 1) |
+| `g_mkHIDPool.itemPool` | `T_mkHIDItem` | 512 | `K_MK_HID_POOL_MAX_ITEM_NUMBER` |
+| `g_mkHIDPool.itemStatePool` | `T_mkHIDLocalTable` | 5 | `K_MK_HID_POOL_MAX_LOCAL_TABLE_NUMBER` |
+| `g_mkHIDPool.reportPool` | `T_mkHIDReport` | 32 | `K_MK_HID_POOL_MAX_REPORT_NUMBER` |
+
+### HID control pools
+
+Each HID control type has its own flat pool, with a `heap[]` array embedded directly in the pool struct.
+
+| Global | Pool type | Object type | Max instances | Capacity constant |
+|---|---|---|---|---|
+| `g_mkMousePool` | `T_mkMousePool` | `T_mkMouse` | 10 | `K_MK_MOUSE_NUMBER` |
+| `g_mkKeyboardPool` | `T_mkKeyboardPool` | `T_mkKeyboard` | 10 | `K_MK_KEYBOARD_NUMBER` |
+| `g_mkJoystickPool` | `T_mkJoystickPool` | `T_mkJoystick` | 4 | `K_MK_JOYSTICK_NUMBER` |
+| `g_mkButtonPool` | `T_mkButtonPool` | `T_mkButton` | 96 | `K_MK_BUTTON_NUMBER` |
+| `g_mkConsumerPool` | `T_mkConsumerPool` | `T_mkConsumerControl` | 10 | `K_MK_CONSUMER_NUMBER` |
+| `g_mkKeyPool` | `T_mkKeyPool` | `T_mkKey` | 32 | `K_MK_KEY_NUMBER` |
+| `g_mkLedPool` | `T_mkLedPool` | `T_mkLed` | 16 | `K_MK_LED_NUMBER` |
+
+### MSC layer — `T_mkMSCPool` (`g_mkMSCPool`)
+
+`T_mkMSCPool` holds a single sub-pool backed by a `K_MK_MSC_POOL_SIZE`-word buffer.
+
+| Sub-pool | Object type | Max instances | Capacity constant |
+|---|---|---|---|
+| `g_mkMSCPool.pool` | `T_mkMSCDevice` | 16 | `K_MK_MSC_MAX_DEVICE_NUMBER` (= devices >> 1) |
+
+### Notes on pool sizing
+
+The `T_mkHIDItem` pool (`K_MK_HID_POOL_MAX_ITEM_NUMBER = 512`) is the most significant cost. Each item encodes one field from the report descriptor — logical range, physical range, bit offset, bit size, usage — and complex devices (multi-axis joysticks, gaming mice with 20+ buttons) can consume hundreds of items. The 512-item limit is an architectural ceiling; a device whose descriptor produces more than 512 items will be rejected during parsing.
+
+The `K_MK_HID_POOL_MAX_LOCAL_TABLE_NUMBER = 5` limit on `T_mkHIDLocalTable` reflects the parser's state stack depth. A report descriptor that nests more than five `Collection` scopes will exhaust this pool during parsing.
 
