@@ -618,57 +618,17 @@ The `direction` parameter for both copy functions controls DMA2D transfer direct
 
 ## 7. Working example
 
-The sketch below shows a minimal static application that draws a colored rectangle and a label, and responds to mouse clicks.
+The sketch below shows a minimal application that draws a single `T_mkTextField` rendered by the built-in default painter, with no custom painter or listener.
 
 ```c
 /* Application state */
 typedef struct {
-    T_mkContainer*  container;
-    T_mkScreen      background;
-    T_mkTextField   label;
-    T_mkTextStyle   labelStyle;
+    T_mkContainer* container;
+    T_mkScreen background;
+    T_mkTextField label;
 } T_mkMyApp;
 
 static T_mkMyApp g_myApp;
-
-/* ------------------------------------------------------------------ */
-/* Painter                                                             */
-/* ------------------------------------------------------------------ */
-
-static T_mkCode myPainter(T_mkContainer* p_container, T_mkField* p_field, uint32_t p_frame)
-{
-    (void) p_frame;
-    T_mkApplication* handle = mk_container_getOwner(p_container);
-    T_mkMyApp* app = (T_mkMyApp*) mk_application_getArg(handle);
-    (void) app;   /* use app fields here if needed */
-
-    mk_graphics_drawRect(K_MK_GRAPHICS_FOREGROUND, K_MK_GRAPHICS_SOLID,
-                         (T_mkVect2D){ 50.0f, 50.0f },
-                         (T_mkVect2D){ 590.0f, 430.0f },
-                         0xFF2244AA);
-
-    mk_field_setRefresh(p_field, K_MK_FIELD_REFRESH_DISABLED);
-    return K_MK_OK;
-}
-
-/* ------------------------------------------------------------------ */
-/* Listener                                                            */
-/* ------------------------------------------------------------------ */
-
-static T_mkCode myListener(T_mkContainer* p_container, T_mkField* p_field,
-                            T_mkCtrlId p_ctrlId, T_mkAddr p_ctrl,
-                            T_mkCtrlEvent p_evt, uint32_t p_id)
-{
-    (void) p_field; (void) p_id; (void) p_ctrl;
-    if (p_ctrlId == K_MK_CONTROL_MOUSE && p_evt == K_MK_EVENT_CLICK) {
-        /* React to click: retrieve app state from the container owner */
-        T_mkApplication* handle = mk_container_getOwner(p_container);
-        T_mkMyApp* app = (T_mkMyApp*) mk_application_getArg(handle);
-        /* Trigger a repaint */
-        mk_field_setRefresh(&app->background.field, K_MK_FIELD_REFRESH_ENABLED);
-    }
-    return K_MK_OK;
-}
 
 /* ------------------------------------------------------------------ */
 /* Application entry point                                             */
@@ -679,10 +639,14 @@ void myApp_main(T_mkAddr arg)
     T_mkMyApp* app = &g_myApp;
     (void) arg;
 
-    /* --- Container --- */
-    mk_container_create(&app->container, 10, myListener, K_MK_NULL);
+    /* font=NULL uses the engine default font, marginLeft=20, color=opaque red */
+    T_mkTextStyle l_style = { K_MK_NULL, K_MK_FONT_UTF8, K_MK_TEXT_CENTER_JUSTIFIED, K_MK_TEXT_LEFT_JUSTIFIED,
+                               0, 0, 0, 20, { 0x00, 0x00, 0xFF, 0xFF } };
 
-    /* --- Background figure --- */
+    /* --- Container (no listener) --- */
+    mk_container_create(&app->container, 0, K_MK_NULL, K_MK_NULL);
+
+    /* --- Background screen --- */
     mk_screen_init(&app->background);
     mk_screen_setPosition(&app->background, 0.0f, 0.0f);
     mk_screen_setDimension(&app->background, 640, 480);
@@ -690,28 +654,20 @@ void myApp_main(T_mkAddr arg)
     mk_screen_setZIndex(&app->background, 0);
     mk_screen_setVisibility(&app->background, K_MK_FIELD_VISIBLE);
     mk_screen_setActivity(&app->background, K_MK_FIELD_INACTIF);
-    mk_screen_setPainter(&app->background, myPainter);
-    /* Do NOT set field.child — it is already managed by mk_screen_init */
+    mk_screen_setPainter(&app->background, K_MK_NULL);
     mk_container_addField(app->container, &app->background.field, K_MK_NULL);
 
     /* --- Label --- */
-    app->labelStyle = (T_mkTextStyle){
-        .font                = &g_mkDisplay.defaultFont.handle,
-        .fontEncoding        = K_MK_FONT_UTF8,
-        .verticalAlignment   = K_MK_TEXT_CENTER_JUSTIFIED,
-        .horizontalAlignment = K_MK_TEXT_CENTER_JUSTIFIED,
-        .color               = { 0xFF, 0xFF, 0xFF, 0xFF }
-    };
     mk_textField_init(&app->label);
     mk_textField_setPosition(&app->label, 200.0f, 220.0f);
     mk_textField_setDimension(&app->label, 240, 40);
     mk_textField_setLayer(&app->label, K_MK_GRAPHICS_FOREGROUND);
-    mk_textField_setZIndex(&app->label, 1);
+    mk_textField_setZIndex(&app->label, 0);
     mk_textField_setVisibility(&app->label, K_MK_FIELD_VISIBLE);
     mk_textField_setActivity(&app->label, K_MK_FIELD_INACTIF);
     mk_textField_setPainter(&app->label, mk_textField_defaultPainter);
-    mk_textField_setStyle(&app->label, &app->labelStyle);
-    mk_textField_setString(&app->label, (T_str8) "Click anywhere");
+    mk_textField_setStyle(&app->label, &l_style);
+    mk_textField_setString(&app->label, (T_str8) "Hello, world!");
     mk_container_addField(app->container, &app->label.field, K_MK_NULL);
 
     /* --- Register container in the factory --- */
@@ -723,3 +679,6 @@ void myApp_main(T_mkAddr arg)
     }
 }
 ```
+
+`T_mkTextStyle` fields in order: `font`, `fontEncoding`, `verticalAlignment`, `horizontalAlignment`, `marginTop`, `marginBottom`, `marginRight`, `marginLeft`, `color` (`T_mkARGB` as `{ b, g, r, a }`). Passing `K_MK_NULL` for `font` instructs the default painter to fall back to the engine's built-in font (`g_mkDisplay.defaultFont`).
+
