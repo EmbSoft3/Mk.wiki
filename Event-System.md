@@ -25,7 +25,7 @@ This page describes how input events are delivered to fields and containers in t
    - 6.2 [Events](#62-Events)
 7. [Connect and disconnect events](#7-Connect-disconnect-mount-and-unmount-events)
 8. [Triggering repaints from a listener](#8-triggering-repaints-from-a-listener)
-9. [Complete example](#9-complete-example)
+9. [Working example](#9-working-example)
 
 ---
 
@@ -634,5 +634,163 @@ mk_field_setRefresh(&app->background.field, K_MK_FIELD_REFRESH_ENABLED);
 
 ---
 
-## 9. Complete example
+## 9. Working example
+
+The sketch below shows a minimal application that echoes keyboard input into a `T_mkTextField`. Characters typed generate `K_MK_EVENT_CHAR_DOWN` events; the Unicode codepoint is read from `keyboard->output->utf32` and appended to a display buffer. Navigation keys (`Backspace`, `Enter`) are handled via `K_MK_EVENT_KEY_DOWN` by checking `p_id` against the corresponding scancode constants.
+
+```c
+/* ------------------------------------------------------------------ */
+/* Application state                                                   */
+/* ------------------------------------------------------------------ */
+
+typedef struct {
+    T_mkContainer* container;
+    T_mkScreen     background;
+    T_mkTextField  output;
+    uint32_t       buf [256];   /* UTF-32 output buffer */
+    uint32_t       len;         /* current number of codepoints */
+} T_mkEchoApp;
+
+static T_mkEchoApp g_echoApp;
+
+/* ------------------------------------------------------------------ */
+/* Container listener                                                  */
+/* ------------------------------------------------------------------ */
+
+static T_mkCode echoApp_listen (T_mkContainer* p_container,
+                                T_mkField*     p_field,
+                                T_mkCtrlId     p_ctrlId,
+                                T_mkAddr       p_ctrl,
+                                T_mkCtrlEvent  p_evt,
+                                uint32_t       p_id)
+{
+    T_mkCode         l_result = K_MK_OK;
+    T_mkApplication* l_app    = mk_container_getOwner (p_container);
+    T_mkEchoApp*     l_state  = (T_mkEchoApp*) mk_application_getArg (l_app);
+
+    if (p_ctrlId == K_MK_CONTROL_KEYBOARD)
+    {
+        T_mkKeyboard* l_keyboard = (T_mkKeyboard*) p_ctrl;
+
+        /* Printable character: append its UTF-32 codepoint to the buffer */
+        if (p_evt == K_MK_EVENT_CHAR_DOWN)
+        {
+            if (l_state->len < (sizeof (l_state->buf) / sizeof (uint32_t)) - 1)
+            {
+                l_state->buf [l_state->len]     = l_keyboard->output->utf32;
+                l_state->buf [l_state->len + 1] = 0;
+                l_state->len++;
+
+                mk_textField_setString (&l_state->output, (T_str8) l_state->buf);
+                mk_field_setRefresh (&l_state->output.field, K_MK_FIELD_REFRESH_ENABLED);
+            }
+        }
+
+        /* Navigation keys: p_id carries the HID scancode */
+        else if ((p_evt == K_MK_EVENT_KEY_DOWN) || (p_evt == K_MK_EVENT_KEY_HOLD))
+        {
+            if (p_id == K_MK_KEYBOARD_BACKSPACE)
+            {
+                if (l_state->len > 0)
+                {
+                    l_state->len--;
+                    l_state->buf [l_state->len] = 0;
+
+                    mk_textField_setString (&l_state->output, (T_str8) l_state->buf);
+                    mk_field_setRefresh (&l_state->output.field, K_MK_FIELD_REFRESH_ENABLED);
+                }
+            }
+            else if (p_id == K_MK_KEYBOARD_ENTER)
+            {
+                /* Clear the output buffer on Enter */
+                mk_utils_memset ((T_str8) l_state->buf, 0, sizeof (l_state->buf));
+                l_state->len = 0;
+
+                mk_textField_setString (&l_state->output, (T_str8) l_state->buf);
+                mk_field_setRefresh (&l_state->output.field, K_MK_FIELD_REFRESH_ENABLED);
+            }
+            else
+            {
+                /* Ne rien faire */
+            }
+        }
+        else
+        {
+            /* Ne rien faire */
+        }
+    }
+    else
+    {
+        /* Ne rien faire */
+    }
+
+    /* Suppression warnings */
+    (void) p_field;
+
+    return (l_result);
+}
+
+/* ------------------------------------------------------------------ */
+/* Application entry point                                             */
+/* ------------------------------------------------------------------ */
+
+void echoApp_main (T_mkAddr p_arg)
+{
+    T_mkEchoApp* l_app = &g_echoApp;
+    (void) p_arg;
+
+    T_mkTextStyle l_style = {
+        K_MK_NULL,                    /* font: NULL -> engine default font  */
+        K_MK_FONT_UTF32,              /* fontEncoding: UTF-32 buffer        */
+        K_MK_TEXT_CENTER_JUSTIFIED,   /* verticalAlignment                  */
+        K_MK_TEXT_LEFT_JUSTIFIED,     /* horizontalAlignment                */
+        0, 0, 0, 20,                  /* marginTop, Bottom, Right, Left     */
+        { 0x00, 0xFF, 0xFF, 0xFF }    /* color: T_mkARGB {b, g, r, a} white */
+    };
+
+    /* --- Container --- */
+    mk_container_create (&l_app->container, 0, echoApp_listen, K_MK_NULL);
+
+    /* --- Background screen --- */
+    mk_screen_init         (&l_app->background);
+    mk_screen_setPosition  (&l_app->background, 0.0f, 0.0f);
+    mk_screen_setDimension (&l_app->background, 640, 480);
+    mk_screen_setLayer     (&l_app->background, K_MK_GRAPHICS_FOREGROUND);
+    mk_screen_setZIndex    (&l_app->background, 0);
+    mk_screen_setVisibility(&l_app->background, K_MK_FIELD_VISIBLE);
+    mk_screen_setActivity  (&l_app->background, K_MK_FIELD_INACTIF);
+    mk_screen_setPainter   (&l_app->background, mk_screen_defaultPainter);
+    mk_container_addField  (l_app->container, &l_app->background.field, K_MK_NULL);
+
+    /* --- Output label --- */
+    mk_utils_memset ((T_str8) l_app->buf, 0, sizeof (l_app->buf));
+    l_app->len = 0;
+
+    mk_textField_init          (&l_app->output);
+    mk_textField_setPosition   (&l_app->output, 20.0f, 220.0f);
+    mk_textField_setDimension  (&l_app->output, 600, 40);
+    mk_textField_setLayer      (&l_app->output, K_MK_GRAPHICS_FOREGROUND);
+    mk_textField_setZIndex     (&l_app->output, 1);
+    mk_textField_setVisibility (&l_app->output, K_MK_FIELD_VISIBLE);
+    mk_textField_setActivity   (&l_app->output, K_MK_FIELD_INACTIF);
+    mk_textField_setPainter    (&l_app->output, mk_textField_defaultPainter);
+    mk_textField_setStyle      (&l_app->output, &l_style);
+    mk_textField_setString     (&l_app->output, (T_str8) l_app->buf);
+    mk_container_addField      (l_app->container, &l_app->output.field, K_MK_NULL);
+
+    /* --- Register container in the factory --- */
+    mk_factory_addContainer (l_app->container, K_MK_NULL);
+
+    /* Application event loop */
+    while (1)
+    {
+        mk_task_sleep (100);
+    }
+}
+```
+
+`T_mkTextStyle` fields in order: `font`, `fontEncoding`, `verticalAlignment`, `horizontalAlignment`, `marginTop`, `marginBottom`, `marginRight`, `marginLeft`, `color` (`T_mkARGB` as `{ b, g, r, a }`). Passing `K_MK_NULL` for `font` instructs the default painter to fall back to the engine's built-in font (`g_mkDisplay.defaultFont`). The encoding is set to `K_MK_FONT_UTF32` to match the `uint32_t` output buffer; `keyboard->output->utf32` holds the codepoint after the keyboard layout and active modifiers have been applied.
+
+Keyboard events are broadcast by the dispatcher to all active containers regardless of field focus, so no mouse interaction is needed to receive them. Calling `mk_field_setRefresh` with `K_MK_FIELD_REFRESH_ENABLED` after modifying the string resets the repaint counter to `K_MK_DISPLAY_FRAME_BUFFER_NUMBER` (8), ensuring every frame buffer in the ring is updated before painting stops.
+
 
