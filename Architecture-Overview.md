@@ -9,16 +9,23 @@ sequence, and the internal tasks that keep it running.
 
 ## Table of contents
 
-- [Architecture](#architecture)
-- [Memory map](#memory-map)
-- [Privilege model — TEE via MPU](#privilege-model--tee-via-mpu)
-- [Boot sequence](#boot-sequence)
-- [System tasks](#system-tasks)
-- [Module overview](#module-overview)
+1. [Architecture](#1-architecture)
+   - 1.1 [Foundation](#11-foundation)
+   - 1.2 [Subsystems](#12-subsystems)
+   - 1.3 [System Platform](#13-system-platform)
+2. [Memory map](#2-memory-map)
+   - 2.1 [Key linker symbols](#21-key-linker-symbols)
+   - 2.2 [Section placement macros](#22-section-placement-macros)
+3. [Privilege model — TEE via MPU](#3-privilege-model--tee-via-mpu)
+   - 3.1 [Privilege transition](#31-privilege-transition)
+   - 3.2 [MPU region configuration](#32-mpu-region-configuration)
+4. [Boot sequence](#4-boot-sequence)
+5. [System tasks](#5-system-tasks)
+6. [Module overview](#6-module-overview)
 
 ---
 
-## Architecture
+## 1. Architecture
 
 Mk is organized into three layers: Foundation for core hardware and OS services, Subsystems for system services, and System Platform for applications and graphics.:
 
@@ -61,12 +68,12 @@ Mk is organized into three layers: Foundation for core hardware and OS services,
                   STM32F746G — Cortex-M7 @ 216 MHz
 ```
 
-### Foundation
+### 1.1 Foundation
 
 The kernel, BSP drivers, and hand-written ASM routines (binary, math, 2D vectors) have no
 dependency on any other Mk module. They form the stable base on which everything else is built.
 
-### Subsystems
+### 1.2 Subsystems
 
 The subsystems (Dispatcher, ELF Loader, FAT File System, USB Stack, Graphical Engine) are
 **not independent from each other**, but their coupling is controlled. They share data structure
@@ -83,7 +90,7 @@ can pass data around — but they do not call each other's API functions. For ex
 This pattern keeps the subsystems decoupled at the **call level** while allowing data to flow
 between them without copying or opaque interfaces.
 
-### System Platform
+### 1.3 System Platform
 
 Supervisor, Home and Shell form a tightly coupled application platform. `Supervisor` includes
 `mk_home.h` (full API), `Home` includes `mk_supervisor.h` (full API), and `Shell` includes
@@ -92,7 +99,7 @@ and their mutual dependencies are deliberate.
 
 ---
 
-## Memory map
+## 2. Memory map
 
 The STM32F746 exposes several distinct memory buses. Mk maps its sections to exploit each bus's
 specific characteristics (latency, bandwidth, DMA accessibility).
@@ -110,7 +117,7 @@ specific characteristics (latency, bandwidth, DMA accessibility).
 | `K_QSPI_FLASH` | `0x90000000` | 16 MB | Font bitmaps, graphical resources |
 | `K_MK_BANK5` (SDRAM) | `0xC0000000` | 8 MB | Frame buffers (graphical engine) + application memory pages |
 
-### Key linker symbols
+### 2.1 Key linker symbols
 
 The linker script (`Mk/Make/linker.ld`) exports symbols that the kernel reads at runtime to
 configure the MPU regions and to initialize memory:
@@ -125,7 +132,7 @@ configure the MPU regions and to initialize memory:
 | `K_MK_INTERNAL_SYMBOLS_BASE_ADDR` | `0x002C0000` | Symbol table base |
 | `K_MK_BANK5_START_ADDR` | `0xC0000000` | Start of SDRAM (FMC Bank 5) |
 
-### Section placement macros
+### 2.2 Section placement macros
 
 Variables are placed in their target section using GCC attributes defined in
 `mk_memory_constants.h`. The kernel and BSP use these macros to enforce the privilege boundary at
@@ -148,7 +155,7 @@ K_MK_PRIVILEGED_FONT_MEMORY     const uint8_t g_mkFont24px[];
 
 ---
 
-## Privilege model — TEE via MPU
+## 3. Privilege model — TEE via MPU
 
 Mk implements a **Trusted Execution Environment** without an MMU by exploiting the Cortex-M7 MPU
 (8 configurable regions). The CPU operates in two distinct execution modes:
@@ -174,7 +181,7 @@ All tasks — privileged or not — run in Thread mode using the **Process Stack
 This is enforced by the EXC_RETURN value (`0xFFFFFFFD` / `0xFFFFFFED` for floating tasks)
 written into each task's initial stack frame at creation. Only Handler mode uses MSP.
 
-### Privilege transition
+### 3.1 Privilege transition
 
 A task calls a kernel API function (e.g., `mk_mutex_take()`). The function calls
 `_mk_svc_call` which:
@@ -191,7 +198,7 @@ T_mkCode l_result = mk_mutex_take(l_mutex, K_MK_TASK_WAIT_FOREVER);
 //                  └── internally calls _mk_svc_call → SVC #0 → kernel validates → executes
 ```
 
-### MPU region configuration
+### 3.2 MPU region configuration
 
 The Cortex-M7 MPU provides 8 configurable regions, numbered 0–7. All 8 are used by Mk.
 Regions are evaluated in descending order of index: a higher-numbered region takes precedence
@@ -231,7 +238,7 @@ application — the kernel and all other applications remain unaffected.
 
 ---
 
-## Boot sequence
+## 4. Boot sequence
 
 The Reset Handler (`_vector_resetHandler` in `mk_peripheral_vector_ResetHandler.asm`) runs
 immediately after power-on before any C code. It performs the following steps in assembly:
@@ -260,9 +267,10 @@ Reset
               ├── Start SysTick → triggers PendSV on each tick
               └── Scheduler takes over → first task executes
 ```
+
 ---
 
-## System tasks
+## 5. System tasks
 
 Mk creates a fixed set of internal tasks at startup. External applications are loaded on demand
 by the Supervisor and run as additional tasks — privileged or unprivileged depending on the
@@ -313,7 +321,7 @@ always rendered regardless of what external applications do.
 
 ---
 
-## Module overview
+## 6. Module overview
 
 | Module | Source path | Description |
 |--------|-------------|-------------|
