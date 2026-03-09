@@ -6,7 +6,41 @@ callback manager, and the public API exposed to applications and ISRs.
 
 ---
 
-## Overview
+## Table of contents
+
+1. [Overview](#1-overview)
+2. [Interrupt priorities](#2-interrupt-priorities)
+3. [Scheduler structure — g_mkScheduler](#3-scheduler-structure--g_mkscheduler)
+   - 3.1 [Task lists](#31-task-lists)
+4. [The four scheduler lists](#4-the-four-scheduler-lists)
+   - 4.1 [Ready lists — readyList\[\]](#41-ready-lists--readylist)
+   - 4.2 [Delay list — delayList](#42-delay-list--delaylist)
+   - 4.3 [Suspend list — suspendList](#43-suspend-list--suspendlist)
+   - 4.4 [Blocked lists — embedded in synchronisation objects](#44-blocked-lists--embedded-in-synchronisation-objects)
+5. [System tick](#5-system-tick)
+   - 5.1 [Frequency](#51-frequency)
+   - 5.2 [What SysTick does on each tick](#52-what-systick-does-on-each-tick)
+   - 5.3 [What PendSV does (context switch)](#53-what-pendsv-does-context-switch)
+6. [Preemption and context switch](#6-preemption-and-context-switch)
+   - 6.1 [How a context switch is triggered](#61-how-a-context-switch-is-triggered)
+   - 6.2 [Cortex-M7 dual execution modes](#62-cortex-m7-dual-execution-modes)
+7. [Priority inheritance (mutex)](#7-priority-inheritance-mutex)
+8. [System call mechanics (SVC)](#8-system-call-mechanics-svc)
+9. [Public API](#9-public-api)
+   - 9.1 [Kernel lifecycle](#91-kernel-lifecycle)
+   - 9.2 [Tasks](#92-tasks)
+   - 9.3 [Memory pools](#93-memory-pools)
+   - 9.4 [Mutexes](#94-mutexes)
+   - 9.5 [Semaphores](#95-semaphores)
+   - 9.6 [Event fields](#96-event-fields)
+   - 9.7 [Mailboxes](#97-mailboxes)
+   - 9.8 [Callback manager](#98-callback-manager)
+10. [CPU load measurement](#10-cpu-load-measurement)
+11. [Configurable constants](#11-configurable-constants)
+
+---
+
+## 1. Overview
 
 The Mk kernel is a fixed-priority preemptive RTOS. It is driven entirely by three ARM
 Cortex-M7 exceptions:
@@ -19,7 +53,7 @@ Cortex-M7 exceptions:
 
 ---
 
-## Interrupt priorities
+## 2. Interrupt priorities
 
 The Cortex-M7 represents exception priorities on 4 bits (0 = highest, 15 = lowest).
 Priorities are configured at startup inside `mk_init()`:
@@ -67,7 +101,7 @@ The consequence of this design on ISR system calls:
 - **ISRs at priority 0–7** (< `K_MK_SCHEDULER_MASK_PRIORITY`) **cannot issue system
   calls safely**. Because BASEPRI cannot be raised above the current execution level,
   another ISR at priority 0–7 could preempt mid-call and overwrite the shared
-  `g_mkSVCObject`, causing corruption. 
+  `g_mkSVCObject`, causing corruption.
 
 The effect of `BASEPRI = 7` on each exception class during a critical section:
 
@@ -82,11 +116,9 @@ The effect of `BASEPRI = 7` on each exception class during a critical section:
 The previous BASEPRI value is saved before each `_mk_scheduler_mask()` call and
 restored by `_mk_scheduler_unmask()`. Critical sections are therefore safely nestable.
 
-
-
 ---
 
-## Scheduler structure — `g_mkScheduler`
+## 3. Scheduler structure — `g_mkScheduler`
 
 The scheduler is a single global structure residing in privileged memory:
 
@@ -108,7 +140,7 @@ struct T_mkScheduler
 };
 ```
 
-### Task lists
+### 3.1 Task lists
 
 Each `T_mkList` contains a single `current` pointer to the head of a doubly-linked
 circular list. Tasks embed their chain pointers directly in their control block
@@ -133,9 +165,9 @@ synchronisation object (via `K_MK_LIST_SYNC`) without any pointer conflicts.
 
 ---
 
-## The four scheduler lists
+## 4. The four scheduler lists
 
-### 1. Ready lists — `readyList[]`
+### 4.1 Ready lists — `readyList[]`
 
 There are `K_MK_SCHEDULER_PRIORITY_NUMBER + 1 = 11` ready lists. Index 0 is reserved
 for the idle task. Indices 1 to 10 correspond to user priority levels, where **10 is
@@ -175,7 +207,7 @@ priorityRegister = 0b...00000101
                            └─── bit 2: readyList[3] non-empty (priority level 3)
 ```
 
-### 2. Delay list — `delayList`
+### 4.2 Delay list — `delayList`
 
 Used by `mk_task_sleep()` and `mk_task_delay()`, and internally by synchronisation
 objects that support a timeout.
@@ -196,13 +228,13 @@ delayList (head = nearest expiry)
   └────┘             └────┘          └────┘
 ```
 
-### 3. Suspend list — `suspendList`
+### 4.3 Suspend list — `suspendList`
 
 Contains tasks explicitly suspended by `mk_task_suspend()`. They do not participate
 in scheduling and their timeouts do not expire. They leave this list only via
 `mk_task_resume()`.
 
-### 4. Blocked lists — embedded in synchronisation objects
+### 4.4 Blocked lists — embedded in synchronisation objects
 
 Each mutex, semaphore, mailbox or event field owns its own blocked list, chained
 through the `K_MK_LIST_SYNC` pointers of `T_mkTask`. It is **sorted by descending
@@ -213,14 +245,14 @@ priority level.
 
 ---
 
-## System tick
+## 5. System tick
 
-### Frequency
+### 5.1 Frequency
 
 The SysTick period is configurable at `mk_start()` call time. In practice, Mk runs
 at **1 tick = 1 ms**.
 
-### What SysTick does on each tick
+### 5.2 What SysTick does on each tick
 
 SysTick is intentionally minimal:
 
@@ -230,7 +262,7 @@ SysTick is intentionally minimal:
 All other scheduling work — waking timed-out tasks and advancing the round-robin
 pointer — is performed inside PendSV when it executes after SysTick returns.
 
-### What PendSV does (context switch)
+### 5.3 What PendSV does (context switch)
 
 PendSV is the true workhorse of the scheduler. In addition to saving and restoring
 task registers, it:
@@ -245,7 +277,7 @@ task registers, it:
    pointer in that same list by one position (round-robin step **within the selected
    priority level only**).
 5. Clears the `locked` flag.
-5. Loads the task pointed to by the updated `current`, saves the outgoing context
+6. Loads the task pointed to by the updated `current`, saves the outgoing context
    and restores the incoming context.
 
 **The `locked` flag** is set to 1 whenever a context switch is triggered explicitly
@@ -258,9 +290,9 @@ even consulted.
 
 ---
 
-## Preemption and context switch
+## 6. Preemption and context switch
 
-### How a context switch is triggered
+### 6.1 How a context switch is triggered
 
 A context switch is always triggered by pending PendSV:
 
@@ -281,7 +313,7 @@ It is triggered from two paths:
   of a higher-priority task, release of an object that unblocks a higher-priority
   task…).
 
-### Cortex-M7 dual execution modes
+### 6.2 Cortex-M7 dual execution modes
 
 The kernel exploits the ARM distinction between **Handler mode** (interrupts) and
 **Thread mode** (tasks):
@@ -295,7 +327,7 @@ switch reduces to exchanging PSP values.
 
 ---
 
-## Priority inheritance (mutex)
+## 7. Priority inheritance (mutex)
 
 Priority inheritance applies to mutexes only. It resolves priority inversion: if a
 high-priority task T_H is blocked on a mutex held by a low-priority task T_L, T_L
@@ -320,12 +352,12 @@ The scheduler always uses `currentPriority` for all list operations.
 
 ---
 
-## System call mechanics (SVC)
+## 8. System call mechanics (SVC)
 
 Every public kernel function that modifies task or synchronisation object state goes
 through the same mechanism.
 
-### 1. Build the SVC object
+### Step 1 — Build the SVC object
 
 ```c
 /* Simplified excerpt from mk_task_sleep() */
@@ -335,7 +367,7 @@ l_svc.data[K_MK_OFFSET_TICK]    = (T_mkAddr) p_tick;
 l_svc.data[K_MK_OFFSET_TIMEOUT] = (T_mkAddr)(g_mkScheduler.tickRegister + p_tick);
 ```
 
-### 2. Route via `mk_svc_set()`
+### Step 2 — Route via `mk_svc_set()`
 
 `mk_svc_set()` detects whether the call originates from an ISR or a task:
 
@@ -344,7 +376,7 @@ l_svc.data[K_MK_OFFSET_TIMEOUT] = (T_mkAddr)(g_mkScheduler.tickRegister + p_tick
 - **From an ISR**: copies into the global `g_mkSVCObject` (dedicated ISR object) and
   sets the `statusRegister.isr` flag.
 
-### 3. Dispatch in the SVC handler
+### Step 3 — Dispatch in the SVC handler
 
 `mk_scheduler_handle()` is called from the assembly SVC handler and dispatches on the
 call identifier:
@@ -361,13 +393,13 @@ When the lists change, `mk_scheduler_pend()` pends PendSV at the end of the hand
 
 ---
 
-## Public API
+## 9. Public API
 
 All kernel public functions are accessible from task context and, where explicitly
 noted, from interrupt handlers. Every function returns a `T_mkCode`; always check the
 return value.
 
-### Kernel lifecycle
+### 9.1 Kernel lifecycle
 
 | Function | Description |
 | --- | --- |
@@ -378,7 +410,7 @@ return value.
 | `mk_restart(tick)` | Restarts the scheduler after `mk_stop()`. Requires privileged execution mode. |
 | `mk_getTick()` | Returns the current value of `tickRegister`. Due to preemption, the returned value may already be stale by the time it is consumed. |
 
-### Tasks
+### 9.2 Tasks
 
 | Function | ISR-safe | Description |
 | --- | --- | --- |
@@ -395,7 +427,7 @@ return value.
 | `mk_task_getHandle(handle, id)` | No | Finds a task by its numeric identifier. If multiple tasks share the same identifier, the first match is returned. |
 | `mk_task_getLoad(task, load)` | No | Returns the CPU load percentage of a task, updated every `K_MK_SCHEDULER_CPU_LOAD_RATE` ticks. Requires privileged access. |
 
-### Memory pools
+### 9.3 Memory pools
 
 Fixed-size block allocator. Two allocation variants are provided: a non-thread-safe
 fast path (`mk_pool_alloc` / `mk_pool_free`) and a blocking thread-safe path
@@ -413,7 +445,7 @@ fast path (`mk_pool_alloc` / `mk_pool_free`) and a blocking thread-safe path
 | `mk_pool_count(pool, count)` | No | Writes the number of free blocks into `count`. |
 | `mk_pool_delete(pool)` | Yes | Destroys the pool descriptor. |
 
-### Mutexes
+### 9.4 Mutexes
 
 Mutexes implement **priority inheritance** and are strictly non-nestable: a task may
 hold at most one mutex at a time.
@@ -425,7 +457,7 @@ hold at most one mutex at a time.
 | `mk_mutex_release(mutex)` | No | Releases the mutex token. Returns `K_MK_ERROR_TIMEOUT` if the calling task does not own it. |
 | `mk_mutex_delete(mutex)` | No | Destroys the mutex. |
 
-### Semaphores
+### 9.5 Semaphores
 
 Counting semaphore. Unlike mutexes, semaphores carry no ownership and no priority
 inheritance, and can be released from ISRs.
@@ -437,7 +469,7 @@ inheritance, and can be released from ISRs.
 | `mk_semaphore_release(sem)` | **Yes** | Releases one token. Returns `K_MK_ERROR_TIMEOUT` if all tokens are already available (semaphore full). |
 | `mk_semaphore_delete(sem)` | No | Destroys the semaphore. |
 
-### Event fields
+### 9.6 Event fields
 
 A `T_mkEvent` is a 30-bit flag register. Two variants are available:
 
@@ -452,7 +484,7 @@ A `T_mkEvent` is a 30-bit flag register. Two variants are available:
 | `mk_event_wait(event, inFlags, outFlags, timeout)` | No | Waits until one or more events are set. `inFlags` encodes both the bits to watch and the match mode (`K_MK_EVENT_OR` / `K_MK_EVENT_AND`) combined with the auto-clear policy (`K_MK_EVENT_CLEAR` / `K_MK_EVENT_NOT_CLEAR`). |
 | `mk_event_delete(event)` | **Yes** | Destroys the event field. |
 
-### Mailboxes
+### 9.7 Mailboxes
 
 A `T_mkMail` is a fixed-capacity FIFO message queue. Messages are **copied by value**
 into the mailbox's internal memory. To transfer a large object without copying it, a
@@ -467,24 +499,24 @@ statically or heap-allocated data, not a local variable).
 | `mk_mail_pend(senderTask, mail, msg, timeout)` | No | Reads and removes the oldest message. `senderTask` may be `K_MK_NULL` if the sender identity is not needed. |
 | `mk_mail_delete(mail)` | **Yes** | Destroys the mailbox. |
 
-### Callback manager
+### 9.8 Callback manager
 
 The callback subsystem lets any task or ISR request execution of a function in a
 dedicated privileged or unprivileged runner task, and optionally wait for completion.
 
 | Function | ISR-safe | Description |
 | --- | --- | --- |
-| `mk_callback_init(stackType)` | No  | Initialises the two permanent callback runner tasks (one privileged, one unprivileged). `stackType` is `K_MK_TYPE_FLOATING` or `K_MK_TYPE_DEFAULT`. Must be called once after `mk_init()`. |
-| `mk_callback_createHandler(handler, areaType)` | No  | Creates a `T_mkCallbackHandler`, which owns the mailbox and event field used to dispatch and signal callbacks. |
-| `mk_callback_create(handler, areaType, callback, fn)` | No  | Creates a `T_mkCallback` registered to `handler`, pointing to function `fn`. Each callback gets a unique bit in the handler's event field, usable with `mk_callback_wait()`. |
+| `mk_callback_init(stackType)` | No | Initialises the two permanent callback runner tasks (one privileged, one unprivileged). `stackType` is `K_MK_TYPE_FLOATING` or `K_MK_TYPE_DEFAULT`. Must be called once after `mk_init()`. |
+| `mk_callback_createHandler(handler, areaType)` | No | Creates a `T_mkCallbackHandler`, which owns the mailbox and event field used to dispatch and signal callbacks. |
+| `mk_callback_create(handler, areaType, callback, fn)` | No | Creates a `T_mkCallback` registered to `handler`, pointing to function `fn`. Each callback gets a unique bit in the handler's event field, usable with `mk_callback_wait()`. |
 | `mk_callback_trig(handler, callback, params)` | — | Posts a callback execution request. Returns immediately; the callback runs asynchronously in the runner task. |
-| `mk_callback_wait(handler, ids, outIds, timeout)` | No  | Waits until one or more callbacks have completed. Thin wrapper around `mk_event_wait()` on the handler's event field. |
-| `mk_callback_deleteHandler(handler)` | No  | Destroys a callback handler. |
-| `mk_callback_delete(callback)` | No  | Destroys a callback function descriptor. |
+| `mk_callback_wait(handler, ids, outIds, timeout)` | No | Waits until one or more callbacks have completed. Thin wrapper around `mk_event_wait()` on the handler's event field. |
+| `mk_callback_deleteHandler(handler)` | No | Destroys a callback handler. |
+| `mk_callback_delete(callback)` | No | Destroys a callback function descriptor. |
 
 ---
 
-## CPU load measurement
+## 10. CPU load measurement
 
 The kernel measures the CPU time consumed by each task using the **hardware SysTick
 counter** (`SYST_CVR`), which counts down from `timerRegister` to 0 at every tick.
@@ -502,6 +534,7 @@ Each task owns two load fields:
 | `load.lastValue` | Snapshot published to the user at the end of each measurement window |
 
 At each PendSV entry, the elapsed hardware ticks since the last PendSV are computed as:
+
 ```
 elapsed = load.usTickRegister - SYST_CVR
 ```
@@ -533,6 +566,7 @@ The scheduler counts elapsed ticks in `load.cycleRegister`. When
 4. `load.cycleRegister` is reset to 0.
 
 `mk_task_getLoad()` computes the percentage as:
+
 ```
 load% = (task.load.lastValue × 100) / load.usTickRegisterLastSum
 ```
@@ -542,7 +576,7 @@ granularity is sub-tick, bounded by the SysTick clock frequency.
 
 ---
 
-## Configurable constants
+## 11. Configurable constants
 
 These constants in `mk_scheduler_constants.h` can be adjusted before compilation:
 
@@ -560,3 +594,14 @@ These constants in `mk_scheduler_constants.h` can be adjusted before compilation
 | `K_MK_SCHEDULER_CPU_LOAD_RATE` | 1000 | CPU load computation window (in ticks) |
 | `K_MK_SCHEDULER_MASK_PRIORITY` | 8 | BASEPRI threshold — must not equal `SVC_PRIORITY` |
 | `K_MK_SCHEDULER_BASE_PRIORITY` | 15 | SysTick and PendSV priority |
+
+---
+
+## See also
+
+- [Architecture Overview](Architecture-Overview) — system layers, memory map, privilege model, boot sequence
+- [Build a graphical application](Graphical-Engine) — containers, widgets, painters, listeners
+- [Handle input events](Event-System) — listeners, keyboard, mouse, joystick and HID events
+- [Use or extend the Shell](Shell-and-Commands) — external shell commands, console I/O API
+- [ELF Loader](ELF-Loader) — dynamic loading, SDRAM page allocation, symbol resolution
+
