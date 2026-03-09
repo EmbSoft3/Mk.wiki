@@ -1,4 +1,4 @@
-## Usage
+# Build an application
 
 This section walks through building and running Mk applications, using two reference
 examples:
@@ -10,7 +10,39 @@ examples:
 
 ---
 
-### How Mk applications work
+## Table of contents
+
+1. [How Mk applications work](#1-how-mk-applications-work)
+2. [Choosing your application pattern](#2-choosing-your-application-pattern)
+   - 2.1 [Pattern A — Background daemon (BlinkLed)](#21-pattern-a--background-daemon-blinkled)
+   - 2.2 [Pattern B — Graphical application (Pong)](#22-pattern-b--graphical-application-pong)
+3. [Step 1 — Declare the application descriptor](#3-step-1--declare-the-application-descriptor)
+   - 3.1 [Application type](#31-application-type)
+   - 3.2 [Task type](#32-task-type)
+   - 3.3 [Graphical memory page (gfxPage)](#33-graphical-memory-page-gfxpage)
+   - 3.4 [Standard memory page (memPage)](#34-standard-memory-page-mempage)
+   - 3.5 [Static argument (arg)](#35-static-argument-arg)
+4. [Step 2 — Define the application state structure](#4-step-2--define-the-application-state-structure)
+5. [Step 3 — Write the entry point](#5-step-3--write-the-entry-point)
+   - 5.1 [Pattern A — Daemon (BlinkLed)](#51-pattern-a--daemon-blinkled)
+   - 5.2 [Pattern B — Graphical application (Pong)](#52-pattern-b--graphical-application-pong)
+6. [Step 4 — Initialise the graphical application](#6-step-4--initialise-the-graphical-application)
+   - 6.1 [Retrieve the application handle](#61-retrieve-the-application-handle)
+   - 6.2 [Initialise the layer](#62-initialise-the-layer)
+   - 6.3 [Initialise the screen widget](#63-initialise-the-screen-widget)
+   - 6.4 [Initialise text fields and fonts](#64-initialise-text-fields-and-fonts)
+   - 6.5 [Configure dispatcher attributes (keyboard / mouse)](#65-configure-dispatcher-attributes-keyboard--mouse)
+   - 6.6 [Create the container and register with the factory](#66-create-the-container-and-register-with-the-factory)
+7. [Step 5 — Handle events: listeners](#7-step-5--handle-events-listeners)
+   - 7.1 [Application listener (suspend / resume / close)](#71-application-listener-suspend--resume--close)
+   - 7.2 [Widget listener (keyboard input)](#72-widget-listener-keyboard-input)
+8. [Step 6 — Draw the scene: painters](#8-step-6--draw-the-scene-painters)
+9. [Step 7 — Build, install and run](#9-step-7--build-install-and-run)
+10. [Error codes](#10-error-codes)
+
+---
+
+## 1. How Mk applications work
 
 An Mk application is a position-independent `.elf` file loaded at runtime by the dynamic
 loader into a dedicated 64 KB SDRAM page. It is fully self-contained and references the
@@ -26,11 +58,11 @@ Every application revolves around two mandatory components and one optional one:
 
 ---
 
-### Choosing your application pattern
+## 2. Choosing your application pattern
 
 Before writing any code, decide which pattern fits your use case.
 
-**Pattern A — Background daemon (BlinkLed)**
+### 2.1 Pattern A — Background daemon (BlinkLed)
 
 The entry point runs a simple infinite loop. There is no UI, no container, no listener.
 Use this for background services (hardware polling, GPIO toggling, communication tasks).
@@ -41,14 +73,19 @@ Loader calls main()
   └─ while (1) { do_work(); mk_task_sleep(rate); }
 ```
 
-**Pattern B — Graphical application (Pong)**
+### 2.2 Pattern B — Graphical application (Pong)
 
 The entry point initialises all widgets and the container, registers the container with
 the graphical engine, then **optionally terminates itself**. Once `mk_task_terminate()`
 is called, the application lives entirely inside the painter and listener callbacks
 invoked by the Display engine at each frame.
 
-Terminating the entry-point task is not mandatory. You can keep it alive and use it for background work (game loop logic, networking, polling…) while the Display engine drives the graphical side concurrently through painters and listeners. Both approaches can coexist. If the entry-point task is still running when the application is closed by the user or the system, the kernel destroys it automatically — you do not need to terminate it explicitly before closing. 
+Terminating the entry-point task is not mandatory. You can keep it alive and use it for
+background work (game loop logic, networking, polling…) while the Display engine drives
+the graphical side concurrently through painters and listeners. Both approaches can
+coexist. If the entry-point task is still running when the application is closed by the
+user or the system, the kernel destroys it automatically — you do not need to terminate
+it explicitly before closing.
 
 ```
 Loader calls mk_pong_main()
@@ -64,7 +101,7 @@ Display engine (every frame):
 
 ---
 
-### Step 1 — Declare the application descriptor
+## 3. Step 1 — Declare the application descriptor
 
 Every application must declare a `T_mkApplicationDynamicHeader` structure in the
 `.descriptor` linker section. This is how the loader identifies and launches your
@@ -96,10 +133,10 @@ K_MK_SECTION_DESCRIPTOR T_mkApplicationDynamicHeader g_mkApplicationDynamicHeade
 
     /* Descriptor */
     {
-        K_MK_APPLICATION_TYPE_DYNAMIC,   /* Application type  — see below */
-        K_MK_TYPE_FLOATING,              /* Task type         — see below */
-        K_MK_FALSE,                      /* gfxPage           — see below */
-        K_MK_FALSE,                      /* memPage           — see below */
+        K_MK_APPLICATION_TYPE_DYNAMIC,   /* Application type  — see §3.1 */
+        K_MK_TYPE_FLOATING,              /* Task type         — see §3.2 */
+        K_MK_FALSE,                      /* gfxPage           — see §3.3 */
+        K_MK_FALSE,                      /* memPage           — see §3.4 */
         g_mkStack,                       /* Stack address */
         K_MK_PONG_STACK_SIZE,            /* Stack size (words) */
         mk_pong_main,                    /* Entry point */
@@ -121,9 +158,7 @@ K_MK_SECTION_DESCRIPTOR T_mkApplicationDynamicHeader g_mkApplicationDynamicHeade
 };
 ```
 
----
-
-#### Application type
+### 3.1 Application type
 
 The first descriptor field controls how Mk manages the application lifecycle.
 
@@ -133,9 +168,7 @@ The first descriptor field controls how Mk manages the application lifecycle.
 | `K_MK_APPLICATION_TYPE_DYNAMIC` | 1 | Loaded at runtime from a `.elf` file on storage. The loader deploys the binary into a dedicated 64 KB SDRAM page, resolves symbols against the kernel API table, and registers the application. **Use this for all external applications.** |
 | `K_MK_APPLICATION_TYPE_DAEMON` | 2 | The application runs in the background and does not become the foreground application when launched. **Must be combined with `K_MK_APPLICATION_TYPE_DYNAMIC`** for a dynamically loaded daemon: `K_MK_APPLICATION_TYPE_DYNAMIC \| K_MK_APPLICATION_TYPE_DAEMON`. The two flags occupy independent bits (bit 0 and bit 1) and the kernel tests them separately with bitwise AND, so combining them is safe and correct. |
 
----
-
-#### Task type
+### 3.2 Task type
 
 The second field controls privilege level and floating-point context of the entry-point
 task.
@@ -156,9 +189,7 @@ structures is required.
 > MemFault and terminates the offending application cleanly — the kernel and all other
 > applications are unaffected.
 
----
-
-#### Graphical memory page (`gfxPage`)
+### 3.3 Graphical memory page (`gfxPage`)
 
 When set to `K_MK_TRUE`, Mk allocates a **graphical memory page** from external SDRAM
 at launch time. The base address is stored in `p_application->page.gfxAddr`.
@@ -175,9 +206,7 @@ all drawing goes directly through the widget API which uses the engine's own fra
 buffers. Set `gfxPage = K_MK_FALSE` whenever your application relies solely on the
 widget API.
 
----
-
-#### Standard memory page (`memPage`)
+### 3.4 Standard memory page (`memPage`)
 
 When set to `K_MK_TRUE`, Mk allocates a **standard memory page** from external SRAM at
 launch time. The base address is stored in `p_application->page.memAddr`.
@@ -192,9 +221,7 @@ launch time. The base address is stored in `p_application->page.memAddr`.
 > separate 64 KB SDRAM page (`deploymentAddr`). The `memPage` SRAM page is a completely
 > independent allocation available for general-purpose use.
 
----
-
-#### Static argument (`arg`)
+### 3.5 Static argument (`arg`)
 
 Behaviour depends on application type:
 
@@ -216,7 +243,7 @@ void mk_pong_main(T_mkAddr p_param)
 
 ---
 
-### Step 2 — Define the application state structure
+## 4. Step 2 — Define the application state structure
 
 Declare a single global structure that owns all runtime objects of the application.
 This avoids dynamic allocation and keeps everything in one place.
@@ -258,9 +285,9 @@ via `extern` when needed inside painters and listeners.
 
 ---
 
-### Step 3 — Write the entry point
+## 5. Step 3 — Write the entry point
 
-#### Pattern A — Daemon (BlinkLed)
+### 5.1 Pattern A — Daemon (BlinkLed)
 
 The entry point runs for the entire application lifetime. It reads command-line
 arguments then loops forever.
@@ -294,7 +321,7 @@ void main(T_mkAddr p_param)
 
 From the Shell, launch with: `launch blinkLedRelease.elf 500`
 
-#### Pattern B — Graphical application (Pong)
+### 5.2 Pattern B — Graphical application (Pong)
 
 The entry point initialises the application then **optionally terminates itself**.
 Calling `mk_task_terminate()` hands over all subsequent execution to the Display engine
@@ -322,10 +349,10 @@ void mk_pong_main(T_mkAddr p_param)
 }
 ```
 
-> **Note (Step 3):** if `mk_task_terminate()` is not called and the entry-point task
-> remains running, it is still destroyed **automatically by the kernel** when the
-> application is closed via `mk_application_close()`. You do not need to terminate it
-> explicitly before closing.
+> **Note:** if `mk_task_terminate()` is not called and the entry-point task remains
+> running, it is still destroyed **automatically by the kernel** when the application is
+> closed via `mk_application_close()`. You do not need to terminate it explicitly before
+> closing.
 
 > There is no mailbox, no message loop in the entry point. The application closes when
 > the user presses **Q** from inside the listener, which calls `mk_application_close()`
@@ -333,12 +360,12 @@ void mk_pong_main(T_mkAddr p_param)
 
 ---
 
-### Step 4 — Initialise the graphical application
+## 6. Step 4 — Initialise the graphical application
 
 All widget setup, layer configuration, and container registration happen in a dedicated
 `init` function called from the entry point.
 
-#### 4.1 — Retrieve the application handle
+### 6.1 Retrieve the application handle
 
 For dynamic applications, use `mk_application_getCurrent()` rather than casting
 `p_param`. This is the recommended approach when the entry point terminates early,
@@ -348,7 +375,7 @@ because `p_param` ceases to be valid once the task exits.
 p_pong->application = mk_application_getCurrent();
 ```
 
-#### 4.2 — Initialise the layer
+### 6.2 Initialise the layer
 
 A `T_mkLayer` controls which hardware compositing plane the application draws onto.
 Mk provides two planes: **background** and **foreground**. They are blended by the
@@ -371,10 +398,10 @@ mk_layer_set(&p_pong->background.layers,
              K_MK_LAYER_BACKGROUND_VISIBLE | K_MK_LAYER_FOREGROUND_VISIBLE);
 ```
 
-The layer object must be added to the container as a field (see §4.6). Every widget
+The layer object must be added to the container as a field (see §6.6). Every widget
 you later create must also be assigned to the correct plane via its own `setLayer` call.
 
-#### 4.3 — Initialise the screen widget
+### 6.3 Initialise the screen widget
 
 A `T_mkScreen` is a full-screen drawing surface. It is a standard widget like any other
 — it has a painter and a listener, and it can be reused across different graphical
@@ -398,7 +425,7 @@ mk_screen_setListener(&p_pong->background.playground, mk_pong_listenPlayground);
 > the widget to be both drawn and able to receive events. Invisible widgets are not
 > drawn; inactive widgets do not receive events.
 
-#### 4.4 — Initialise text fields and fonts
+### 6.4 Initialise text fields and fonts
 
 `T_mkTextField` is the standard widget for displaying text. It can be configured with
 a custom font, colours, margins and alignment.
@@ -437,11 +464,12 @@ mk_textField_setFont(&p_pong->background.scoreJ1, &p_pong->background.font);
 
 > `mk_textField_setCache()` accepts a buffer address to enable glyph caching: once a
 > character has been rendered pixel by pixel, its bitmap is stored in the cache so
-> subsequent frames can blit it directly instead of redrawing it from scratch.  Pass `K_MK_NULL` to
-> disable caching entirely, which is required when the text content changes every frame
-> (score display, live counters), since a stale cache would show outdated glyphs.
+> subsequent frames can blit it directly instead of redrawing it from scratch. Pass
+> `K_MK_NULL` to disable caching entirely, which is required when the text content
+> changes every frame (score display, live counters), since a stale cache would show
+> outdated glyphs.
 
-#### 4.5 — Configure dispatcher attributes (keyboard / mouse)
+### 6.5 Configure dispatcher attributes (keyboard / mouse)
 
 `mk_application_setAttributes()` configures how Mk routes input events to the
 application. Use it to set the key repeat delay, repeat rate, mouse cursor visibility
@@ -463,7 +491,7 @@ T_mkCode l_result = mk_application_setAttributes(p_pong->application,
                                                   &l_attributes, K_MK_NULL);
 ```
 
-#### 4.6 — Create the container and register with the factory
+### 6.6 Create the container and register with the factory
 
 A `T_mkContainer` groups all widgets that belong to the application. Widgets are added
 to the container via `mk_container_addField()`, but **adding a widget to a container
@@ -472,11 +500,11 @@ are controlled independently through their respective `setVisibility()` and
 `setActivity()` setters. The container becomes known to the Display engine only after
 it is registered with the factory via `mk_factory_addContainer()`. That registration
 step is what makes the engine start calling the painters and dispatching events to the
-listeners of all fields in the container.  
+listeners of all fields in the container.
 
-All containers that the application has 
-registered with the factory are automatically removed from the factory by the system 
-when the application is closed — you do not need to call mk_factory_removeContainer() explicitly.
+All containers that the application has registered with the factory are automatically
+removed from the factory by the system when the application is closed — you do not need
+to call `mk_factory_removeContainer()` explicitly.
 
 The container's listener (`mk_pong_listenApplication`) handles application-level
 events such as suspend and resume.
@@ -516,7 +544,7 @@ if (l_result == K_MK_OK)
 
 ---
 
-### Step 5 — Handle events: listeners
+## 7. Step 5 — Handle events: listeners
 
 Listeners are callbacks invoked by the Display engine whenever an event occurs on a
 widget or at the application level. Every listener has the same signature:
@@ -528,11 +556,11 @@ T_mkCode myListener(
     T_mkCtrlId     p_appCtrlId,  /* Type of the event source */
     T_mkAddr       p_appCtrl,    /* Pointer to the event source object */
     T_mkCtrlEvent  p_evtCtrl,    /* Event type */
-    uint32_t       p_ctrlId      /* Event detail (key code, button id…) */
+    uint32_t       p_ctrlId      /* Event detail (key code, button id...) */
 );
 ```
 
-#### 5.1 — Application listener (suspend / resume / close)
+### 7.1 Application listener (suspend / resume / close)
 
 The container listener receives application-level lifecycle events. Always check that
 `p_appCtrl == l_application` before acting, because the same listener receives events
@@ -551,13 +579,13 @@ T_mkCode mk_pong_listenApplication(
     {
         if (p_evtCtrl == K_MK_EVENT_RESUME)
         {
-            /* Application brought to foreground — restore visibility */
+            /* Application brought to foreground -- restore visibility */
             mk_container_setVisibility(l_pong->container, K_MK_FIELD_VISIBLE);
             mk_container_setActivity(l_pong->container, K_MK_FIELD_ACTIF);
         }
         else if (p_evtCtrl == K_MK_EVENT_SUSPEND)
         {
-            /* Application sent to background — hide everything */
+            /* Application sent to background -- hide everything */
             mk_container_setVisibility(l_pong->container, K_MK_FIELD_INVISIBLE);
             mk_container_setActivity(l_pong->container, K_MK_FIELD_INACTIF);
         }
@@ -568,7 +596,7 @@ T_mkCode mk_pong_listenApplication(
 }
 ```
 
-#### 5.2 — Widget listener (keyboard input)
+### 7.2 Widget listener (keyboard input)
 
 Widget listeners are attached to individual widgets (here, the `T_mkScreen`). Filter
 by `p_appCtrlId` to select the input source, then by `p_evtCtrl` to select the event
@@ -586,7 +614,6 @@ T_mkCode mk_pong_listenPlayground(
     {
         if (l_pong->playground.startGame == K_MK_PONG_GAME_START)
         {
-            /* Game running — handle racket movement and pause */
             if ((p_evtCtrl == K_MK_EVENT_KEY_DOWN) || (p_evtCtrl == K_MK_EVENT_KEY_HOLD))
             {
                 if      (p_ctrlId == K_MK_KEYBOARD_UPARROW)   mk_pong_handleRacketUP(l_pong);
@@ -599,7 +626,6 @@ T_mkCode mk_pong_listenPlayground(
         }
         else
         {
-            /* Menu — handle character input */
             if (p_evtCtrl == K_MK_EVENT_CHAR_DOWN)
             {
                 T_mkKeyboard* l_keyboard = (T_mkKeyboard*) p_appCtrl;
@@ -610,7 +636,6 @@ T_mkCode mk_pong_listenPlayground(
                 }
                 else if ((l_keyboard->input->key.ascii == 'q') || (l_keyboard->input->key.ascii == 'Q'))
                 {
-                    /* Close the application — releases container, memory pages, task */
                     (void) mk_application_close(l_pong->application, K_MK_NULL);
                 }
             }
@@ -647,7 +672,7 @@ Use `K_MK_EVENT_KEY_DOWN` for discrete actions (pause, fire). Use
 
 ---
 
-### Step 6 — Draw the scene: painters
+## 8. Step 6 — Draw the scene: painters
 
 Painters are callbacks invoked every frame by the Display engine, once per registered
 widget that has a painter function. They handle both drawing and, when convenient,
@@ -664,17 +689,13 @@ T_mkCode mk_pong_paintPlayground(
     T_mkPongApplication* l_pong      = &g_mkPongApplication;
     T_mkVect2D           l_v1, l_v2;
 
-    /* Only redraw when the engine requests a refresh */
     if (p_field->refresh != K_MK_FIELD_REFRESH_DISABLED)
     {
-        /* --- Clear the screen --- */
+        /* Clear the screen */
         l_result = mk_graphics_fill(l_screen->field.layer,
                                     mk_color_getARGB32(&l_screen->color));
 
-        /* --- Draw the centre net --- */
-        /* ... (loop drawing rectangles) ... */
-
-        /* --- Draw borders, rackets, ball --- */
+        /* Draw borders, rackets, ball */
         mk_vect2d_setCoord(&l_v1, l_pong->playground.j1.racket.x,
                                   l_pong->playground.j1.racket.y);
         mk_vect2d_setCoord(&l_v2, l_v1.x + K_MK_PONG_RACKET_WIDTH,
@@ -683,26 +704,18 @@ T_mkCode mk_pong_paintPlayground(
                                         K_MK_GRAPHICS_SOLID, l_v1, l_v2,
                                         K_MK_COLOR_ARGB_WHITE);
 
-        /* --- Advance game logic --- */
+        /* Advance game logic */
         if (l_pong->playground.startGame == K_MK_PONG_GAME_START)
         {
-            /* Hide menu buttons */
-            mk_textField_setVisibility(&l_pong->background.buttonStart,
-                                       K_MK_FIELD_INVISIBLE);
-            mk_textField_setVisibility(&l_pong->background.buttonQuit,
-                                       K_MK_FIELD_INVISIBLE);
-
-            /* Move ball and AI racket — called once per frame */
+            mk_textField_setVisibility(&l_pong->background.buttonStart, K_MK_FIELD_INVISIBLE);
+            mk_textField_setVisibility(&l_pong->background.buttonQuit,  K_MK_FIELD_INVISIBLE);
             mk_pong_setBallPosition(l_pong, p_frameNumber);
             mk_pong_setRacketPosition(l_pong, &l_pong->playground.j2, p_frameNumber);
         }
         else
         {
-            /* Show menu */
-            mk_textField_setVisibility(&l_pong->background.buttonStart,
-                                       K_MK_FIELD_VISIBLE);
-            mk_textField_setVisibility(&l_pong->background.buttonQuit,
-                                       K_MK_FIELD_VISIBLE);
+            mk_textField_setVisibility(&l_pong->background.buttonStart, K_MK_FIELD_VISIBLE);
+            mk_textField_setVisibility(&l_pong->background.buttonQuit,  K_MK_FIELD_VISIBLE);
         }
     }
 
@@ -728,7 +741,12 @@ T_mkCode mk_pong_paintPlayground(
 | `mk_graphics_drawRoundRect(layer, mode, v1, v2, radius, color)` | Draw a rounded rectangle |
 | `mk_graphics_drawString(layer, v1, v2, str, style, NULL)` | Draw a UTF-8 string |
 
-Always check p_field->refresh != K_MK_FIELD_REFRESH_DISABLED before drawing. The refresh field is a throttling mechanism: once all graphical buffers have been rendered, the Display engine sets it to K_MK_FIELD_REFRESH_DISABLED to prevent unnecessary redraws on subsequent frames. When the widget content changes (score update, ball position, visibility toggle…), request an explicit repaint by calling the widget's setter:
+Always check `p_field->refresh != K_MK_FIELD_REFRESH_DISABLED` before drawing. The
+refresh field is a throttling mechanism: once all graphical buffers have been rendered,
+the Display engine sets it to `K_MK_FIELD_REFRESH_DISABLED` to prevent unnecessary
+redraws on subsequent frames. When the widget content changes (score update, ball
+position, visibility toggle...), request an explicit repaint by calling the widget's
+setter:
 
 ```c
 mk_screen_setRefresh(&p_pong->background.playground, K_MK_FIELD_REFRESH_ENABLED);
@@ -736,11 +754,12 @@ mk_screen_setRefresh(&p_pong->background.playground, K_MK_FIELD_REFRESH_ENABLED)
 mk_textField_setRefresh(&p_pong->background.scoreJ1, K_MK_FIELD_REFRESH_ENABLED);
 ```
 
-The engine will then call the painter again on the next frame and reset the flag automatically once the redraw is complete.
+The engine will then call the painter again on the next frame and reset the flag
+automatically once the redraw is complete.
 
 ---
 
-### Step 7 — Build, install and run
+## 9. Step 7 — Build, install and run
 
 The application Makefile mirrors the Mk kernel Makefile structure.
 
@@ -793,7 +812,7 @@ uninstall pongGameRelease.elf
 
 ---
 
-### Error codes
+## 10. Error codes
 
 All Mk API functions return a `T_mkCode`. Always check the return value.
 
@@ -811,3 +830,14 @@ All Mk API functions return a `T_mkCode`. Always check the return value.
 | `K_MK_ERROR_NOT_FOUND` | File or resource not found |
 | `K_MK_ERROR_WRITE_PROTECT` | Disk is write-protected |
 | `K_MK_ERROR_UNEXPECTED` | Unexpected internal error |
+
+---
+
+## See also
+
+- [Architecture Overview](Architecture-Overview) — system layers, memory map, privilege model, boot sequence
+- [ELF Loader](ELF-Loader) — dynamic loading, SDRAM page allocation, symbol resolution
+- [Handle input events](Event-System) — full reference for keyboard, mouse, joystick and HID events
+- [Use or extend the Shell](Shell-and-Commands) — how to write external shell commands, the Console I/O API
+- [Kernel API](Kernel-API) — tasks, mutex, events, mailboxes, memory pools
+- [Files and storage](File-System) — file I/O, FAT volumes, disk management
