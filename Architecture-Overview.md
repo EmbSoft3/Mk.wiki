@@ -342,7 +342,7 @@ always rendered regardless of what external applications do.
 
 - [Writing your first application](Writing%E2%80%90Your%E2%80%90First%E2%80%90Application) — step-by-step guide from descriptor to running application
 - [Kernel internals](Kernel-API) — tasks, memory pools, synchronisation objects
-- [Work with files and storage](File-System) — disk, volume, file
+- [Work with files and storage](File-System) — disk, volume and file API
 - [Build a graphical application](Graphical-Engine) — containers, widgets, painters, listeners
 - [Handle input events](Event-System) — listeners, keyboard, mouse, joystick and HID events
 - [Load and run external programs](ELF-Loader) — dynamic loading, SDRAM page allocation, symbol resolution
