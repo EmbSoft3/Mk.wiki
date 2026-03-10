@@ -924,7 +924,7 @@ mk_file_close(l_dir, K_MK_NULL);
 
 ## See also
 
-- [Writing your first application](Writing-your-first-application) — step-by-step guide from descriptor to running application
+- [Writing your first application](Writing%E2%80%90Your%E2%80%90First%E2%80%90Application) — step-by-step guide from descriptor to running application
 - [Architecture Overview](Architecture-Overview) — system layers, memory map, privilege model, boot sequence
 - [Kernel internals](Kernel-internals) — tasks, memory pools, synchronisation objects
 - [Build a graphical application](Graphical-Engine) — containers, widgets, painters, listeners
