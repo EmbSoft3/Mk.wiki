@@ -682,3 +682,10 @@ void myApp_main(T_mkAddr arg)
 
 `T_mkTextStyle` fields in order: `font`, `fontEncoding`, `verticalAlignment`, `horizontalAlignment`, `marginTop`, `marginBottom`, `marginRight`, `marginLeft`, `color` (`T_mkARGB` as `{ b, g, r, a }`). Passing `K_MK_NULL` for `font` instructs the default painter to fall back to the engine's built-in font (`g_mkDisplay.defaultFont`).
 
+---
+
+## See also
+
+- [Writing your first application](Writing%E2%80%90Your%E2%80%90First%E2%80%90Application) — step-by-step guide from descriptor to running application
+- [Handle input events](Event-System) — full reference for keyboard, mouse, joystick and HID events
+- [ELF Loader](ELF-Loader) — dynamic loading, SDRAM page allocation, symbol resolution
