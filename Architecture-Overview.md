@@ -340,7 +340,10 @@ always rendered regardless of what external applications do.
 
 ## See also
 
-- [Kernel API](Kernel-API) — tasks, mutex, events, mailboxes, memory pools
-- [Event System](Event-System) — listeners, keyboard, mouse, joystick and HID events
-- [ELF Loader](ELF-Loader) — dynamic loading, relocation, symbol resolution
-- [Graphical Engine](Graphical-Engine) — containers, layers, console, fonts
+- [Writing your first application](Writing%E2%80%90Your%E2%80%90First%E2%80%90Application) — step-by-step guide from descriptor to running application
+- [Kernel internals](Kernel-API) — tasks, memory pools, synchronisation objects
+- [Work with files and storage](File-System) — disk, volume, file
+- [Build a graphical application](Graphical-Engine) — containers, widgets, painters, listeners
+- [Handle input events](Event-System) — listeners, keyboard, mouse, joystick and HID events
+- [Load and run external programs](ELF-Loader) — dynamic loading, SDRAM page allocation, symbol resolution
+- [Use or extend the Shell](Shell-and-Commands) — external shell commands, console I/O API
