@@ -600,8 +600,7 @@ These constants in `mk_scheduler_constants.h` can be adjusted before compilation
 ## See also
 
 - [Architecture Overview](Architecture-Overview) — system layers, memory map, privilege model, boot sequence
-- [Build a graphical application](Graphical-Engine) — containers, widgets, painters, listeners
-- [Handle input events](Event-System) — listeners, keyboard, mouse, joystick and HID events
+- [Work with files and storage](File-System) — disk, volume and file API
+- [Load and run external programs](ELF-Loader) — dynamic loading, SDRAM page allocation, symbol resolution
 - [Use or extend the Shell](Shell-and-Commands) — external shell commands, console I/O API
-- [ELF Loader](ELF-Loader) — dynamic loading, SDRAM page allocation, symbol resolution
 
