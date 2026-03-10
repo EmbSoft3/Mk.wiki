@@ -6,7 +6,40 @@ to applications: the **volume API** for enumerating disks and partitions, and th
 
 ---
 
-## Architecture overview
+## Table of contents
+
+1. [Architecture overview](#1-architecture-overview)
+2. [How the file system works](#2-how-the-file-system-works)
+   - 2.1 [File system tasks](#21-file-system-tasks)
+   - 2.2 [Synchronous vs asynchronous mode](#22-synchronous-vs-asynchronous-mode)
+   - 2.3 [Sector cache](#23-sector-cache)
+   - 2.4 [Concurrent access](#24-concurrent-access)
+3. [Path addressing](#3-path-addressing)
+   - 3.1 [Absolute paths](#31-absolute-paths)
+   - 3.2 [Relative paths (system volume)](#32-relative-paths-system-volume)
+   - 3.3 [Volume pointer shortcut](#33-volume-pointer-shortcut)
+   - 3.4 [Maximum path length](#34-maximum-path-length)
+4. [Volume API](#4-volume-api)
+   - 4.1 [System volume](#41-system-volume)
+   - 4.2 [Enumerating MMC devices, disks, and volumes](#42-enumerating-mmc-devices-disks-and-volumes)
+   - 4.3 [Enumerating USB MSC devices, disks, and volumes](#43-enumerating-usb-msc-devices-disks-and-volumes)
+   - 4.4 [Volume navigation functions](#44-volume-navigation-functions)
+   - 4.5 [T_mkVolume key fields](#45-t_mkvolume-key-fields)
+5. [File API](#5-file-api)
+   - 5.1 [Opening files](#51-opening-files)
+   - 5.2 [Closing files](#52-closing-files)
+   - 5.3 [Reading and writing](#53-reading-and-writing)
+   - 5.4 [File pointer](#54-file-pointer)
+   - 5.5 [Size management](#55-size-management)
+   - 5.6 [File metadata](#56-file-metadata)
+   - 5.7 [File operations](#57-file-operations)
+6. [Disk API (raw block access)](#6-disk-api-raw-block-access)
+7. [Common patterns](#7-common-patterns)
+8. [Return codes](#8-return-codes)
+
+---
+
+## 1. Architecture overview
 
 The storage stack is organized in four layers.
 
@@ -39,9 +72,9 @@ T_mkMSCDevice  ──── T_mkDisk ──┴── T_mkVolume ── T_mkFile
 
 ---
 
-## How the file system works
+## 2. How the file system works
 
-### File system tasks
+### 2.1 File system tasks
 
 All file and disk I/O goes through a dedicated pool of four kernel tasks:
 
@@ -54,7 +87,7 @@ An application sends a request to one of these tasks via a mailbox
 (`T_mkFileMessage`). The task executes the I/O and either unblocks the caller
 (synchronous mode) or invokes the callback (asynchronous mode).
 
-### Synchronous vs asynchronous mode
+### 2.2 Synchronous vs asynchronous mode
 
 Every file API function accepts a `T_mkCallback* p_callback` parameter.
 
@@ -67,7 +100,7 @@ varies by function and is documented in each section below. Any output buffer
 passed to an asynchronous call must remain valid for the entire duration of the
 operation — do not pass stack-allocated buffers.
 
-### Sector cache
+### 2.3 Sector cache
 
 #### Physical layout
 
@@ -115,8 +148,7 @@ The cache (`readCache` / `writeCache`) is used in the following situations:
 are not aligned to a sector boundary are always handled through the cache.
 `readCache` loads the full sector, the relevant bytes are copied to or from the
 user buffer in memory, and `writeCache` marks the window dirty. The dirty sector
-is not written to disk immediately; it is flushed when the window must be evicted
-(see Flush below).
+is not written to disk immediately; it is flushed when the window must be evicted.
 
 **Unaligned user buffer** — when the user buffer address is not 32-bit aligned
 and the hardware DMA does not support unaligned transfers (e.g. USB MSC), every
@@ -132,7 +164,7 @@ bypass the cache entirely and go straight to disk via `mk_fat_utils_read` /
 `mk_fat_utils_write`. These functions do call `mk_fat_utils_sync()` first if
 the target address overlaps the current cache window, to avoid stale data.
 
-### Concurrent access
+### 2.4 Concurrent access
 
 A per-volume semaphore serializes all FAT cluster-chain modifications on a
 given volume. Multiple tasks may read different files on the same volume
@@ -144,9 +176,9 @@ additional application-level locking.
 
 ---
 
-## Path addressing
+## 3. Path addressing
 
-### Absolute paths
+### 3.1 Absolute paths
 
 When the `p_volume` parameter of a file function is `K_MK_NULL`, the volume is
 encoded in the path string using the following syntax:
@@ -166,7 +198,7 @@ Examples:
 /dsk3/vol0/data/records.bin    → disk 3, partition 0, file data/records.bin
 ```
 
-### Relative paths (system volume)
+### 3.2 Relative paths (system volume)
 
 The `/dsk[n]/vol[k]/` prefix may be omitted when accessing the **system volume**
 (`g_mkSystemVolume`). The path then starts directly with the file or directory
@@ -177,7 +209,7 @@ config.ini                     → system volume, root, config.ini
 mk/apps/pong/pong.elf          → system volume, mk/apps/pong/pong.elf
 ```
 
-### Volume pointer shortcut
+### 3.3 Volume pointer shortcut
 
 When a `T_mkVolume*` pointer is passed directly as the `p_volume` argument,
 the `/dsk[n]/vol[k]/` prefix is ignored and the path is resolved on that
@@ -190,20 +222,20 @@ mk_file_open(l_myVolume, &l_file, "data/log.bin",
              K_MK_FS_OPEN_EXISTING | K_MK_FS_OPEN_READ, K_MK_NULL);
 ```
 
-### Maximum path length
+### 3.4 Maximum path length
 
 A path string must not exceed `K_MK_FILE_MAX_NAME_LENGTH` bytes (255 bytes),
 including the `/dsk[n]/vol[k]/` prefix if present.
 
 ---
 
-## Volume API
+## 4. Volume API
 
 Volumes are discovered automatically when a storage device is connected.
 The application navigates the device → disk → volume hierarchy using the
 functions described below.
 
-### System volume
+### 4.1 System volume
 
 The global variable `g_mkSystemVolume` always points to the partition used to
 boot the system. It is the volume from which `.elf` files and configuration are
@@ -215,7 +247,7 @@ loaded by default.
 T_mkVolume* l_sysVol = g_mkSystemVolume;
 ```
 
-### Enumerating MMC devices, disks, and volumes
+### 4.2 Enumerating MMC devices, disks, and volumes
 
 ```c
 #include "mk_mmc.h"
@@ -247,7 +279,7 @@ for (mk_mmc_getFirstDevice(&l_dev);
 }
 ```
 
-### Enumerating USB MSC devices, disks, and volumes
+### 4.3 Enumerating USB MSC devices, disks, and volumes
 
 ```c
 #include "mk_msc.h"
@@ -274,7 +306,7 @@ for (mk_msc_getFirstDevice(&l_dev);
 }
 ```
 
-### Volume navigation functions
+### 4.4 Volume navigation functions
 
 | Function | Description |
 | --- | --- |
@@ -293,7 +325,7 @@ All navigation functions return `K_MK_OK` on success and write `K_MK_NULL`
 into the output pointer when the end of the list is reached. They only return
 `K_MK_ERROR_PARAM` if a null pointer argument is passed.
 
-### `T_mkVolume` key fields
+### 4.5 `T_mkVolume` key fields
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -308,12 +340,12 @@ into the output pointer when the end of the list is reached. They only return
 
 ---
 
-## File API
+## 5. File API
 
 The file API is declared in `mk_file.h`. All functions route through the file
 system tasks and accept a callback pointer for asynchronous operation.
 
-### Opening files
+### 5.1 Opening files
 
 #### `mk_file_open` — open by absolute or relative path
 
@@ -382,7 +414,7 @@ Opens the `p_entry`-th file inside an already-open directory. This is the
 primary function for iterating directory contents: call it in a loop with
 increasing `p_entry` values until `K_MK_ERROR_NOT_FOUND` is returned.
 
-See the [List a directory](#list-a-directory) example below.
+See the [List a directory](#7-common-patterns) example in §7.
 
 Asynchronous callback: `void f_callback(T_mkCode p_err, T_mkFile* p_file)`
 
@@ -403,9 +435,7 @@ This avoids constructing absolute paths when already positioned inside a subdire
 
 Asynchronous callback: `void f_callback(T_mkCode p_err, T_mkFile* p_file)`
 
----
-
-### Closing files
+### 5.2 Closing files
 
 ```c
 T_mkCode mk_file_close(T_mkFile* p_file, T_mkCallback* p_callback);
@@ -419,9 +449,7 @@ A file deleted with `mk_file_unlink` must still be closed with `mk_file_close`.
 
 Asynchronous callback: `void f_callback(T_mkCode p_err)`
 
----
-
-### Reading and writing
+### 5.3 Reading and writing
 
 #### `mk_file_read`
 
@@ -470,9 +498,7 @@ Requires `K_MK_FS_OPEN_WRITE`.
 Asynchronous callback:
 `void f_callback(T_mkCode p_err, T_mkFile* p_file, uint32_t p_requested, uint32_t* p_bytesWritten)`
 
----
-
-### File pointer
+### 5.4 File pointer
 
 #### `mk_file_seek` — set the file pointer
 
@@ -526,9 +552,7 @@ the file, `K_MK_FS_EOF_FALSE` otherwise.
 Asynchronous callback:
 `void f_callback(T_mkCode p_err, T_mkFile* p_file, uint32_t* p_eof)`
 
----
-
-### Size management
+### 5.5 Size management
 
 #### `mk_file_truncate` — shorten a file
 
@@ -565,9 +589,7 @@ Requires `K_MK_FS_OPEN_WRITE`.
 Asynchronous callback:
 `void f_callback(T_mkCode p_err, T_mkFile* p_file)`
 
----
-
-### File metadata
+### 5.6 File metadata
 
 #### `mk_file_stat` — test file existence
 
@@ -679,9 +701,7 @@ T_mkCode mk_file_getType(
 Asynchronous callback:
 `void f_callback(T_mkCode p_err, T_mkFile* p_file, uint32_t p_fileType)`
 
----
-
-### File operations
+### 5.7 File operations
 
 #### `mk_file_rename` — rename or move a file
 
@@ -759,7 +779,7 @@ Asynchronous callback:
 
 ---
 
-## Disk API (raw block access)
+## 6. Disk API (raw block access)
 
 The disk API provides direct block-level access, bypassing the FAT layer.
 It is intended for low-level tools such as partition formatters or integrity
@@ -797,7 +817,7 @@ Writes one or more contiguous sectors starting at `p_blockAddress`.
 
 ---
 
-## Common patterns
+## 7. Common patterns
 
 ### Read an entire file into a buffer
 
@@ -880,7 +900,7 @@ mk_file_close(l_dir, K_MK_NULL);
 
 ---
 
-## Return codes
+## 8. Return codes
 
 | Code | Meaning |
 | --- | --- |
@@ -899,3 +919,14 @@ mk_file_close(l_dir, K_MK_NULL);
 | `K_MK_ERROR_WRITE_PROTECT` | Storage device is hardware write-protected. |
 | `K_MK_ERROR_COLLISION` | Short name (8.3) generation exceeded the maximum allowed collision count. |
 | `K_MK_ERROR_UNEXPECTED` | RTC could not provide a valid timestamp for the directory entry. |
+
+---
+
+## See also
+
+- [Writing your first application](Writing-your-first-application) — step-by-step guide from descriptor to running application
+- [Build a graphical application](Build-a-graphical-application) — descriptor structure, entry point, painters, listeners
+- [Load and run external programs](Load-and-run-external-programs) — install, launch, terminate, uninstall
+- [Handle input events](Handle-Input-Events) — connect/disconnect vs mount/unmount, USB HID events
+- [Kernel internals](Kernel-internals) — tasks, memory pools, synchronisation objects
+- [Architecture Overview](Architecture-Overview) — system layers, memory map, privilege model
