@@ -1,4 +1,4 @@
-## Load and run external programs
+# Load and run external programs
 
 This page covers the full lifecycle of a dynamic application in Mk: how the loader
 deploys a `.elf` binary into RAM, how to manage applications from the Supervisor
@@ -6,7 +6,27 @@ shell, and how to drive the same operations programmatically from another applic
 
 ---
 
-### Application lifecycle
+## Table of contents
+
+1. [Application lifecycle](#1-application-lifecycle)
+2. [What the loader does](#2-what-the-loader-does)
+3. [Shell commands](#3-shell-commands)
+   - 3.1 [get-apps — list installed applications](#31-get-apps--list-installed-applications)
+   - 3.2 [install — load a binary from storage](#32-install--load-a-binary-from-storage)
+   - 3.3 [launch — start an installed application](#33-launch--start-an-installed-application)
+   - 3.4 [terminate — stop a running application](#34-terminate--stop-a-running-application)
+   - 3.5 [uninstall — remove an application from the system](#35-uninstall--remove-an-application-from-the-system)
+4. [Programmatic API](#4-programmatic-api)
+   - 4.1 [Querying the application list](#41-querying-the-application-list)
+   - 4.2 [Reading application parameters](#42-reading-application-parameters)
+   - 4.3 [Installing applications](#43-installing-applications)
+   - 4.4 [Launching, closing and uninstalling](#44-launching-closing-and-uninstalling)
+   - 4.5 [Updating metadata and input attributes](#45-updating-metadata-and-input-attributes)
+   - 4.6 [Return codes](#46-return-codes)
+
+---
+
+## 1. Application lifecycle
 
 A dynamic application progresses through three states:
 
@@ -43,7 +63,7 @@ An application can be stopped (moved back from RUNNING to INSTALLED) with `close
 
 ---
 
-### What the loader does
+## 2. What the loader does
 
 When a dynamic application is installed via `mk_application_installDynamic()`, the
 loader performs the following steps automatically:
@@ -80,13 +100,11 @@ fails, the SDRAM page is freed and `K_MK_ERROR_UNEXPECTED` is returned:
 
 ---
 
-### Shell commands
+## 3. Shell commands
 
 Open the Supervisor shell with **Alt + S** from anywhere in the UI.
 
----
-
-#### `get-apps` — list installed applications
+### 3.1 `get-apps` — list installed applications
 
 ```
 get-apps [<PID>]
@@ -107,9 +125,7 @@ Each line shows:
 | `[DYN]` / `[STA]` | Dynamic (loaded from storage) or static (compiled into firmware) |
 | Name | `.elf` filename for dynamic apps, `metadata.name` for static apps |
 
----
-
-#### `install` — load a binary from storage
+### 3.2 `install` — load a binary from storage
 
 ```
 install <elf-file> [-s "<arguments>"] [-l]
@@ -133,9 +149,7 @@ install blinkLedRelease.elf -s "500"
 install blinkLedRelease.elf -s "500" -l
 ```
 
----
-
-#### `launch` — start an installed application
+### 3.3 `launch` — start an installed application
 
 ```
 launch <PID>
@@ -148,9 +162,7 @@ the RUNNING state. Use `get-apps` to find the PID.
 launch 7
 ```
 
----
-
-#### `terminate` — stop a running application
+### 3.4 `terminate` — stop a running application
 
 ```
 terminate <PID>
@@ -164,9 +176,7 @@ are freed. The application returns to the INSTALLED state and can be relaunched.
 terminate 7
 ```
 
----
-
-#### `uninstall` — remove an application from the system
+### 3.5 `uninstall` — remove an application from the system
 
 ```
 uninstall <PID>
@@ -182,7 +192,7 @@ uninstall 7
 
 ---
 
-### Programmatic API
+## 4. Programmatic API
 
 The same operations are available as C functions, callable from any privileged task.
 All functions that interact with the Display engine accept a `T_mkCallback*` parameter:
@@ -203,9 +213,7 @@ and `mk_application_setAttributes()`, the callback signature omits `p_applicatio
 void my_callback(T_mkCode p_result);
 ```
 
----
-
-#### Querying the application list
+### 4.1 Querying the application list
 
 ```c
 /* Head of the global application list */
@@ -245,9 +253,7 @@ while (l_app != K_MK_NULL)
 | `mk_application_getNumberOfInstalledApps()` | Returns the total number of installed applications (INSTALLED + RUNNING). |
 | `mk_application_getNumberOfRunningApps()` | Returns the number of applications currently in the RUNNING state. |
 
----
-
-#### Reading application parameters
+### 4.2 Reading application parameters
 
 ```c
 /* Retrieve the entry-point argument of an application */
@@ -272,9 +278,7 @@ while (mk_application_getArgv(l_next, &l_next, l_token, sizeof(l_token),
 | `mk_application_getCmdLine(app, chain)` | Writes into `*chain` the address of the command-line argument string passed to `mk_application_installDynamic()`. Returns `K_MK_NULL` in `*chain` for a static application. |
 | `mk_application_getArgv(chain, nextChain, arg, argLength, encoding)` | Extracts one whitespace-delimited token from the command-line string. On each call `*nextChain` advances past the current token. Returns `K_MK_ERROR_NOT_AVAILABLE` when the string is exhausted. `argLength` is the size of the caller's buffer in bytes; `encoding` is typically `K_MK_FONT_UTF8`. |
 
----
-
-#### Installing applications
+### 4.3 Installing applications
 
 ```c
 /* Dynamic application — loaded from a .elf file on storage */
@@ -320,9 +324,7 @@ T_mkCode l_result = mk_application_install(
 | `iconPath` | UTF-8 path to the application icon (may be `K_MK_NULL`) |
 | `iconAddr` | Load address of the icon in memory |
 
----
-
-#### Launching, closing and uninstalling
+### 4.4 Launching, closing and uninstalling
 
 ```c
 /* Start an installed application */
@@ -345,9 +347,7 @@ The difference between `close` and `terminate`:
 | `mk_application_close()` | Sends `K_MK_EVENT_CLOSE` to the dispatcher. Containers are removed from the factory, the entry-point task is destroyed, and memory pages are freed. Application returns to INSTALLED. |
 | `mk_application_terminate()` | Destroys the entry-point task only, without the display engine close sequence. Use this for daemon-style applications that own no containers. |
 
----
-
-#### Updating metadata and input attributes
+### 4.5 Updating metadata and input attributes
 
 These two functions allow a running application to update its own metadata or input
 device settings at runtime. Both parameters are transmitted **by reference** to the
@@ -387,9 +387,7 @@ l_result = mk_application_setAttributes(l_app, &l_attrs, K_MK_NULL);
 | `keyboardInhibitionDuration` | Delay in ms between a key-down event and the first key-hold repeat event. |
 | `keyboardHoldRate` | Interval in ms between successive key-hold repeat events. |
 
----
-
-#### Return codes
+### 4.6 Return codes
 
 | Code | Meaning |
 | --- | --- |
@@ -404,3 +402,13 @@ l_result = mk_application_setAttributes(l_app, &l_attrs, K_MK_NULL);
 | `K_MK_ERROR_CORRUPTED` | FAT cluster chain corrupted in the `.elf` file |
 | `K_MK_ERROR_UNEXPECTED` | ELF header validation failed (bad magic, missing descriptor…) |
 | `K_MK_ERROR_NOT_AVAILABLE` | No more command-line tokens (`mk_application_getArgv` only) |
+
+---
+
+## See also
+
+- [Build a graphical application](Graphical-Engine) — containers, widgets, painters, listeners
+- [Use or extend the Shell](Shell-and-Commands) — external shell commands, console I/O API
+- [Handle input events](Event-System) — listeners, keyboard, mouse, joystick and HID events
+- [Kernel internals](Kernel-internals) — tasks, synchronisation objects, memory pools
+- [Architecture Overview](Architecture-Overview) — system layers, memory map, privilege model, boot sequence
