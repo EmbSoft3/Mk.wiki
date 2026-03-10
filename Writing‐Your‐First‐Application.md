@@ -835,5 +835,6 @@ All Mk API functions return a `T_mkCode`. Always check the return value.
 
 ## See also
 
-- [ELF Loader](ELF-Loader) — dynamic loading, SDRAM page allocation, symbol resolution
+- [Build a graphical application](Graphical-Engine) — containers, widgets, painters, listeners
 - [Handle input events](Event-System) — full reference for keyboard, mouse, joystick and HID events
+- [ELF Loader](ELF-Loader) — dynamic loading, SDRAM page allocation, symbol resolution
