@@ -407,8 +407,6 @@ l_result = mk_application_setAttributes(l_app, &l_attrs, K_MK_NULL);
 
 ## See also
 
-- [Build a graphical application](Graphical-Engine) — containers, widgets, painters, listeners
-- [Use or extend the Shell](Shell-and-Commands) — external shell commands, console I/O API
-- [Handle input events](Event-System) — listeners, keyboard, mouse, joystick and HID events
-- [Kernel internals](Kernel-internals) — tasks, synchronisation objects, memory pools
 - [Architecture Overview](Architecture-Overview) — system layers, memory map, privilege model, boot sequence
+- [Use or extend the Shell](Shell-and-Commands) — external shell commands, console I/O API
+- [Sym2srec](https://github.com/EmbSoft3/Sym2srec/wiki) — symbol table to SREC conversion tool for the Mk kernel API
