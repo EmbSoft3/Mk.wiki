@@ -552,3 +552,10 @@ The `T_mkHIDItem` pool (`K_MK_HID_POOL_MAX_ITEM_NUMBER = 512`) is the most signi
 
 The `K_MK_HID_POOL_MAX_LOCAL_TABLE_NUMBER = 5` limit on `T_mkHIDLocalTable` reflects the parser's state stack depth. A report descriptor that nests more than five `Collection` scopes will exhaust this pool during parsing.
 
+---
+
+## See also
+
+- [Architecture Overview](Architecture-Overview) — system layers, memory map, privilege model, boot sequence
+- [Kernel internals](Kernel-API) — tasks, memory pools, synchronisation objects
+- [Work with files and storage](File-System) — disk, volume and file API
