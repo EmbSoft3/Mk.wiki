@@ -326,3 +326,11 @@ Key rules for a multi-phase command:
 This mechanism is built into the shell handler and is directly available to any **built-in** command (i.e. a command compiled into the `mk_shell` task).
 
 An **external command** can also use the multi-phase mechanism, but it must instantiate its own `T_mkShell` and `T_mkConsole` — exactly as the [Shell](https://github.com/EmbSoft3/Shell/tree/main) application does. 
+
+---
+
+## See also
+
+- [Writing your first application](Writing%E2%80%90Your%E2%80%90First%E2%80%90Application) — step-by-step guide from descriptor to running application
+- [Load and run external programs](ELF-Loader) — dynamic loading, SDRAM page allocation, symbol resolution
+- [Sym2srec](https://github.com/EmbSoft3/Sym2srec/wiki) — symbol table to SREC conversion tool for the Mk kernel API
