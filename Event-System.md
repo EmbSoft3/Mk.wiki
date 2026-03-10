@@ -793,4 +793,10 @@ void echoApp_main (T_mkAddr p_arg)
 
 Keyboard events are broadcast by the dispatcher to all active containers regardless of field focus, so no mouse interaction is needed to receive them. Calling `mk_field_setRefresh` with `K_MK_FIELD_REFRESH_ENABLED` after modifying the string resets the repaint counter to `K_MK_DISPLAY_FRAME_BUFFER_NUMBER` (8), ensuring every frame buffer in the ring is updated before painting stops.
 
+---
 
+## See also
+
+- [Writing your first application](Writing%E2%80%90Your%E2%80%90First%E2%80%90Application) — step-by-step guide from descriptor to running application
+- [Build a graphical application](Graphical-Engine) — containers, widgets, painters, listeners
+- [ELF Loader](ELF-Loader) — dynamic loading, SDRAM page allocation, symbol resolution
