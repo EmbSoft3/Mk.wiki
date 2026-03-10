@@ -835,9 +835,5 @@ All Mk API functions return a `T_mkCode`. Always check the return value.
 
 ## See also
 
-- [Architecture Overview](Architecture-Overview) — system layers, memory map, privilege model, boot sequence
 - [ELF Loader](ELF-Loader) — dynamic loading, SDRAM page allocation, symbol resolution
 - [Handle input events](Event-System) — full reference for keyboard, mouse, joystick and HID events
-- [Use or extend the Shell](Shell-and-Commands) — how to write external shell commands, the Console I/O API
-- [Kernel API](Kernel-API) — tasks, mutex, events, mailboxes, memory pools
-- [Files and storage](File-System) — file I/O, FAT volumes, disk management
