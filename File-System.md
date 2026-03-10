@@ -924,10 +924,6 @@ mk_file_close(l_dir, K_MK_NULL);
 
 ## See also
 
-- [Architecture Overview](Architecture-Overview) — system layers, memory map, privilege model, boot sequence
-- [Writing your first application](Writing%E2%80%90Your%E2%80%90First%E2%80%90Application) — step-by-step guide from descriptor to running application
 - [Kernel internals](Kernel-API) — tasks, memory pools, synchronisation objects
 - [Build a graphical application](Graphical-Engine) — containers, widgets, painters, listeners
 - [Handle input events](Event-System) — listeners, keyboard, mouse, joystick and HID events
-- [Load and run external programs](ELF-Loader) — dynamic loading, SDRAM page allocation, symbol resolution
-- [Use or extend the Shell](Shell-and-Commands) — external shell commands, console I/O API
